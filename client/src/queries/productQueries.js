@@ -186,21 +186,3 @@ export const useProductRecommendations = () => {
     },
   });
 };
-
-// export const useSellerProductsInfinite = (limit = 10) => {
-//   return useInfiniteQuery({
-//     queryKey: ["products", "seller", "infinite", { limit }],
-//     initialPageParam: 1,
-//     queryFn: async ({ pageParam }) => {
-//       const { data } = await axios.get(
-//         `/products/seller?page=${pageParam}&limit=${limit}`,
-//       );
-//       return data; // Expected: { products: [...], page, totalPages }
-//     },
-//     getNextPageParam: (lastPage) => {
-//       const currentPage = lastPage?.page ?? 1;
-//       const totalPages = lastPage?.totalPages ?? 1;
-//       return currentPage < totalPages ? currentPage + 1 : undefined;
-//     },
-//   });
-// };

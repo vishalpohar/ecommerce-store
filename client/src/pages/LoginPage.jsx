@@ -16,11 +16,11 @@ const LoginPage = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const {mutate: login, isPending: loading} = useLogin();
+  const { mutate: login, isPending: loading } = useLogin();
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    login(email, password);
+    login({ email, password });
   };
 
   const inputBase =

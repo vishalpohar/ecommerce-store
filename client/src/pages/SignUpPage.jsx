@@ -91,7 +91,12 @@ const SignUpPage = () => {
     }
 
     try {
-      const data = await signup(formData);
+      const data = await signup({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        role: formData.role,
+      });
       if (data) navigate("/login");
     } catch (error) {
       console.error("Signup failed:", error);

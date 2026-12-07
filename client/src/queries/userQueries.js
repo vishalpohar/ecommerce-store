@@ -10,8 +10,16 @@ export const useAuthProfile = ({ enabled = true } = {}) => {
     enabled,
     retry: false,
     queryFn: async () => {
-      const { data } = await axios.get("/auth/profile");
-      return data;
+      try {
+        const { data } = await axios.get("/auth/profile");
+        return data;
+      } catch (error) {
+        if (error.response?.status === 401) {
+          return null;
+        }
+
+        throw error;
+      }
     },
   });
 };

@@ -9,7 +9,7 @@ export const useFetchAddress = () => {
     queryKey: ADDRESS_QUERY_KEY,
     queryFn: async () => {
       const { data } = await axios.get("/address");
-      return data?.address ?? data ?? null;
+      return data?.address ?? null;
     },
   });
 };
