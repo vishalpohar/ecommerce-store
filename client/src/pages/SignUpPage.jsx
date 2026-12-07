@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useUserStore } from "../stores/useUserStore";
+import { useSignup } from "../queries/userQueries";
 import {
   validateConfirmPassword,
   validateEmail,
@@ -42,7 +42,8 @@ const SignUpPage = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const navigate = useNavigate();
-  const { signup, loading } = useUserStore();
+
+  const { mutateAsync: signup, isPending: loading } = useSignup();
 
   const handleChange = (e) => {
     const { id, value } = e.target;
@@ -89,8 +90,12 @@ const SignUpPage = () => {
       return;
     }
 
-    const response = await signup(formData);
-    if (response?.status) navigate("/login");
+    try {
+      const data = await signup(formData);
+      if (data) navigate("/login");
+    } catch (error) {
+      console.error("Signup failed:", error);
+    }
   };
 
   const getInputClass = (hasError) =>

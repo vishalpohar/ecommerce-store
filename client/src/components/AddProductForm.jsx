@@ -2,8 +2,9 @@ import { ChevronDown, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 
-import { useAIStore } from "../stores/useAIStore";
-import { useProductStore } from "../stores/useProductStore";
+import { useCreateProduct } from "../queries/productQueries";
+import { useNewDescription } from "../queries/aiQueries";
+
 import { getSizeOptionsForCategory } from "../utils/sizeOptions";
 
 const CATEGORIES = [
@@ -31,8 +32,9 @@ const AddProductForm = () => {
   const [regenCount, setRegenCount] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
-  const { createProduct, loading } = useProductStore();
-  const { getDescription, generating } = useAIStore();
+  const { mutateAsync: createProduct, isPending } = useCreateProduct();
+  const { mutateAsync: getDescription, isPending: generating } =
+    useNewDescription();
 
   const availableSizes = newProduct.category
     ? getSizeOptionsForCategory(newProduct.category)
@@ -71,11 +73,16 @@ const AddProductForm = () => {
 
   const generateDescription = async () => {
     if (!newProduct.name.trim()) return;
-    const description = await getDescription(newProduct.name.trim());
-    if (!description) return;
 
-    setRegenCount((prev) => prev + 1);
-    setNewProduct((prev) => ({ ...prev, description }));
+    try {
+      const description = await getDescription(newProduct.name.trim());
+      if (!description) return;
+
+      setRegenCount((prev) => prev + 1);
+      setNewProduct((prev) => ({ ...prev, description }));
+    } catch (error) {
+      console.error("Failed to generate description:", error);
+    }
   };
 
   const processFile = (file) => {
@@ -118,9 +125,8 @@ const AddProductForm = () => {
       await createProduct(newProduct);
       setNewProduct(INITIAL_STATE);
       setRegenCount(0);
-      toast.success("Product created successfully!");
-    } catch {
-      toast.error("Failed to create product");
+    } catch (error) {
+      console.error("Failed to create product:", error);
     }
   };
 
@@ -361,10 +367,10 @@ const AddProductForm = () => {
         <button
           type="submit"
           disabled={
-            loading || !newProduct.image || newProduct.sizes.length === 0
+            isPending || !newProduct.image || newProduct.sizes.length === 0
           }
           className="w-full sm:w-auto sm:min-w-48 inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-blue-600 text-white text-sm sm:text-base font-semibold py-3 px-6 rounded-xl shadow-xs hover:shadow-md transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed">
-          {loading ? (
+          {isPending ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               <span>Adding Product...</span>

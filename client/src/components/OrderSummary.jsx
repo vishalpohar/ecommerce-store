@@ -1,18 +1,28 @@
 import { ArrowRight, Clock, ShieldCheck, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useCartStore } from "../stores/useCartStore";
+import { useAuthProfile } from "../queries/userQueries";
+import { useCartTotals } from "../queries/cartQueries";
 import { formatPriceInRupees } from "../utils/formatCurrency";
 
 const TRUST_BADGES = [
-  { icon: Truck, label: "Free Shipping", color: "text-emerald-600 bg-emerald-50" },
-  { icon: ShieldCheck, label: "Secure Pay", color: "text-blue-600 bg-blue-50" },
+  {
+    icon: Truck,
+    label: "Free Shipping",
+    color: "text-emerald-600 bg-emerald-50",
+  },
+  {
+    icon: ShieldCheck,
+    label: "Secure Pay",
+    color: "text-blue-600 bg-blue-50",
+  },
   { icon: Clock, label: "24/7 Support", color: "text-amber-600 bg-amber-50" },
 ];
 
 const OrderSummary = ({ handleCheckout }) => {
-  const { total, subtotal } = useCartStore();
-
-  const savings = subtotal - total;
+  const { data: user } = useAuthProfile();
+  const { subtotal, total, discountAmount } = useCartTotals({
+    enabled: Boolean(user),
+  });
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
@@ -38,11 +48,11 @@ const OrderSummary = ({ handleCheckout }) => {
             <dd className="font-medium text-emerald-600">Free</dd>
           </div>
 
-          {savings > 0 && (
+          {discountAmount > 0 && (
             <div className="flex justify-between items-center">
               <dt className="text-emerald-600">Discount</dt>
               <dd className="font-medium text-emerald-600 tabular-nums">
-                -{formatPriceInRupees(savings)}
+                -{formatPriceInRupees(discountAmount)}
               </dd>
             </div>
           )}
@@ -60,8 +70,7 @@ const OrderSummary = ({ handleCheckout }) => {
           <button
             type="button"
             onClick={handleCheckout}
-            className="group w-full inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-blue-600 text-white font-semibold py-3.5 px-6 rounded-xl shadow-xs hover:shadow-md transition-all duration-200"
-          >
+            className="group w-full inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-blue-600 text-white font-semibold py-3.5 px-6 rounded-xl shadow-xs hover:shadow-md transition-all duration-200">
             <span>Proceed to Checkout</span>
             <ArrowRight
               className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1"
@@ -72,8 +81,7 @@ const OrderSummary = ({ handleCheckout }) => {
           <div className="text-center">
             <Link
               to="/"
-              className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-            >
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
               <span>Continue Shopping</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
@@ -85,8 +93,7 @@ const OrderSummary = ({ handleCheckout }) => {
           {TRUST_BADGES.map(({ icon: Icon, label, color }) => (
             <div
               key={label}
-              className="flex flex-col items-center text-center gap-1.5"
-            >
+              className="flex flex-col items-center text-center gap-1.5">
               <div className={`p-2 rounded-xl ${color}`}>
                 <Icon className="w-4 h-4" aria-hidden="true" />
               </div>

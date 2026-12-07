@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +13,7 @@ import { useEffect, useState } from "react";
 import Confetti from "react-confetti";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "../api/axios";
-import { useCartStore } from "../stores/useCartStore";
+import { useClearCart } from "../queries/cartQueries";
 import { formatPriceInRupees } from "../utils/formatCurrency";
 
 const TIMELINE_STEPS = [
@@ -28,7 +29,8 @@ const PurchaseSuccessPage = () => {
   const [orderDetails, setOrderDetails] = useState(null);
   const [error, setError] = useState(null);
 
-  const { clearCart } = useCartStore();
+  const queryClient = useQueryClient();
+  const { mutate: clearCart } = useClearCart();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -44,6 +46,7 @@ const PurchaseSuccessPage = () => {
         );
 
         clearCart();
+        queryClient.invalidateQueries({ queryKey: ["orders"] });
         setOrderDetails(response.data);
 
         noticeTimer = setTimeout(() => setIsRedirecting(true), 8000);
@@ -69,12 +72,11 @@ const PurchaseSuccessPage = () => {
       setIsProcessing(false);
     }
 
-    // Clear timers if user navigates away early
     return () => {
       clearTimeout(noticeTimer);
       clearTimeout(redirectTimer);
     };
-  }, [clearCart, navigate]);
+  }, [clearCart, navigate, queryClient]);
 
   if (isProcessing) {
     return (

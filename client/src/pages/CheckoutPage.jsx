@@ -1,19 +1,20 @@
 import { ArrowLeft, Lock, ShoppingBag } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Link, useLocation } from "react-router-dom";
 import axios from "../api/axios";
 import { stripePromise } from "../lib/stripe";
 
 import CheckoutItems from "../components/checkout/CheckoutItems";
+import OrderSummary from "../components/checkout/OrderSummary";
 import PaymentMethod from "../components/checkout/PaymentMethod";
 import ShippingAddress from "../components/checkout/ShippingAddress";
 import { ThreeDotsLoader } from "../components/LoadingSpinner";
-import OrderSummary from "../components/checkout/OrderSummary";
 
-import { useAddressStore } from "../stores/useAddressStore";
-import { useCartStore } from "../stores/useCartStore";
-import { useProductStore } from "../stores/useProductStore";
+import { useFetchAddress } from "../queries/addressQueries";
+import { useAuthProfile } from "../queries/userQueries";
+import { useCart, useCartTotals } from "../queries/cartQueries";
+import { useProductById } from "../queries/productQueries";
 
 const CheckoutPage = () => {
   const location = useLocation();
@@ -26,26 +27,26 @@ const CheckoutPage = () => {
   const quantity = location.state?.quantity || 1;
   const size = location.state?.size || "One Size";
 
+  const { data: user } = useAuthProfile();
+  const isLoggedIn = Boolean(user);
+
+  const { data: cart = [], isPending: isFetchingCart } = useCart({
+    enabled: isLoggedIn && !isBuyNow,
+  });
+
+  const { discountAmount, isCouponApplied, coupon } = useCartTotals({
+    enabled: isLoggedIn && !isBuyNow,
+  });
+
+  const { data: product, isLoading: isFetchingProduct } = useProductById(
+    isBuyNow ? productId : null,
+  );
+
   const {
-    cart,
-    isFetchingCart,
-    coupon,
-    total: cartTotal,
-    isCouponApplied,
-  } = useCartStore();
-
-  const { shippingAddress, fetchAddress, fetchingAddress } = useAddressStore();
-  const { product, fetchProductById, isFetchingProduct } = useProductStore();
-
-  useEffect(() => {
-    fetchAddress();
-  }, [fetchAddress]);
-
-  useEffect(() => {
-    if (isBuyNow && productId) {
-      fetchProductById(productId);
-    }
-  }, [isBuyNow, productId, fetchProductById]);
+    data: shippingAddress,
+    isLoading: fetchingAddress,
+    isFetching: isRefetchingAddress,
+  } = useFetchAddress();
 
   const checkoutProducts = useMemo(() => {
     if (isBuyNow) {
@@ -67,21 +68,28 @@ const CheckoutPage = () => {
     );
 
     const discount =
-      !isBuyNow && isCouponApplied && Number(cartTotal) > 0
-        ? Math.max(0, subtotal - Number(cartTotal))
+      !isBuyNow && isCouponApplied
+        ? Math.min(subtotal, Math.max(0, Number(discountAmount || 0)))
         : 0;
 
     const shippingCost = 0;
-    const total = subtotal - discount + shippingCost;
+    const total = Math.max(0, subtotal - discount + shippingCost);
 
     return { subtotal, shippingCost, discount, total, totalQuantity };
-  }, [checkoutProducts, isBuyNow, isCouponApplied, cartTotal]);
+  }, [checkoutProducts, isBuyNow, isCouponApplied, discountAmount]);
 
-  const checkoutLoading = isBuyNow
-    ? isFetchingProduct || !product || product._id !== productId
-    : isFetchingCart;
+  const checkoutLoading =
+    (isBuyNow &&
+      Boolean(productId) &&
+      (isFetchingProduct || !product || product._id !== productId)) ||
+    (!isBuyNow && isLoggedIn && isFetchingCart);
 
   const handlePlaceOrder = async () => {
+    if (isRefetchingAddress) {
+      toast.error("Updating address details, please try again in a moment.");
+      return;
+    }
+
     if (!shippingAddress) {
       toast.error("Please add your shipping address");
       return;
@@ -106,7 +114,8 @@ const CheckoutPage = () => {
 
       const response = await axios.post("/payments/create-checkout-session", {
         products: checkoutProducts,
-        couponCode: isCouponApplied ? (coupon?.code ?? null) : null,
+        couponCode:
+          !isBuyNow && isCouponApplied ? (coupon?.code ?? null) : null,
         addressId: shippingAddress._id,
       });
 

@@ -115,17 +115,25 @@ export const logout = async (req, res, next) => {
 
 export const refreshToken = async (req, res, next) => {
   try {
-    const refreshToken = req.cookies.refreshToken;
+    const refreshToken = req.cookies?.refreshToken;
 
     if (!refreshToken) {
-      return next(new ApiError(400, "No refresh token provided"));
+      return res
+        .status(401)
+        .json({ success: false, message: "No refresh token provided" });
     }
 
-    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+    } catch {
+      return res.status(401).json({success: false, message: "Invalid refresh token"});
+    }
+
     const storedToken = await redis.get(`refresh_token:${decoded.userId}`);
 
     if (storedToken !== refreshToken) {
-      return next(new ApiError(400, "Invalid refresh token"));
+      return res.status(401).json({ success: false, message: "Invalid refresh token provided" });
     }
 
     const accessToken = jwt.sign(
@@ -140,6 +148,7 @@ export const refreshToken = async (req, res, next) => {
       httpOnly: true,
       secure: isProd,
       sameSite: isProd ? "none" : "lax",
+      path: "/",
       maxAge: 15 * 60 * 1000,
     });
 

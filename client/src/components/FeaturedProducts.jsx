@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCartStore } from "../stores/useCartStore";
+import { useAuthProfile } from "../queries/userQueries";
+import { useCart } from "../queries/cartQueries";
 import ProductCard from "./ProductCard";
 
 const SWIPE_THRESHOLD = 50;
@@ -8,7 +9,9 @@ const SWIPE_THRESHOLD = 50;
 const FeaturedProducts = ({ featuredProducts = [] }) => {
   const [currentPage, setCurrentPage] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(4);
-  const { isInCart } = useCartStore();
+
+  const { data: user } = useAuthProfile();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
 
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
@@ -143,13 +146,17 @@ const FeaturedProducts = ({ featuredProducts = [] }) => {
             <div
               key={pageIndex}
               className="w-full shrink-0 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
-              {pageItems.map((product) => (
-                <ProductCard
-                  key={product._id}
-                  product={product}
-                  inCart={isInCart(product._id)}
-                />
-              ))}
+              {pageItems.map((product) => {
+                const inCart = cart.some((item) => item._id === product._id);
+
+                return (
+                  <ProductCard
+                    key={product._id}
+                    product={product}
+                    inCart={inCart}
+                  />
+                );
+              })}
             </div>
           ))}
         </div>

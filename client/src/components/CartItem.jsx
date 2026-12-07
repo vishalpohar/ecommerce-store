@@ -1,8 +1,8 @@
 import { ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useCartStore } from "../stores/useCartStore";
 import { formatPriceInRupees } from "../utils/formatCurrency";
 import { hasMultipleSizes } from "../utils/sizeOptions";
+import { useRemoveFromCart, useUpdateCartItem } from "../queries/cartQueries";
 
 const getOptimizedImage = (url, width = 300) => {
   if (!url || !url.includes("/upload/")) return url;
@@ -10,17 +10,32 @@ const getOptimizedImage = (url, width = 300) => {
 };
 
 const CartItem = ({ item }) => {
-  const { removeFromCart, updateQuantity, updateSize } = useCartStore();
+  const { mutate: removeFromCart, isPending: isRemoving } = useRemoveFromCart();
+  const { mutate: updateCartItem, isPending: isUpdating } = useUpdateCartItem();
 
   const showSizeSelector = hasMultipleSizes(item.sizes);
   const currentSize = item.size || "One Size";
+  const isBusy = isRemoving || isUpdating;
 
   const handleQuantityChange = (newQuantity) => {
     if (newQuantity < 1) {
       removeFromCart(item._id);
     } else {
-      updateQuantity(item._id, newQuantity);
+      updateCartItem({
+        productId: item._id,
+        quantity: newQuantity,
+        size: item.size,
+      });
     }
+  };
+
+  const handleSizeChange = (newSize) => {
+    if (!newSize || newSize === currentSize) return;
+    updateCartItem({
+      productId: item._id,
+      quantity: item.quantity,
+      size: newSize,
+    });
   };
 
   return (
@@ -85,6 +100,7 @@ const CartItem = ({ item }) => {
               <div className="inline-flex items-center rounded-xl border border-gray-200 bg-white shadow-2xs">
                 <button
                   type="button"
+                  disabled={isBusy}
                   onClick={() => handleQuantityChange(item.quantity - 1)}
                   aria-label={
                     item.quantity === 1
@@ -107,6 +123,7 @@ const CartItem = ({ item }) => {
 
                 <button
                   type="button"
+                  disabled={isBusy}
                   onClick={() => handleQuantityChange(item.quantity + 1)}
                   aria-label={`Increase quantity of ${item.name}`}
                   className="p-2 text-gray-500 hover:text-blue-600 transition-colors">
@@ -123,7 +140,7 @@ const CartItem = ({ item }) => {
                   <select
                     id={`size-${item._id}`}
                     value={currentSize}
-                    onChange={(e) => updateSize(item._id, e.target.value)}
+                    onChange={(e) => handleSizeChange(e.target.value)}
                     className="appearance-none pl-3 pr-8 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm font-semibold text-gray-800 shadow-2xs cursor-pointer hover:border-gray-400 focus:outline-none focus:border-blue-500 transition-colors">
                     {item.sizes.map((size) => (
                       <option key={size} value={size}>
@@ -147,6 +164,7 @@ const CartItem = ({ item }) => {
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => removeFromCart(item._id)}
               aria-label={`Remove ${item.name} from bag`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors">

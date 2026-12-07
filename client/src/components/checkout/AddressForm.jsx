@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Save, X } from "lucide-react";
-import { useAddressStore } from "../../stores/useAddressStore";
+import { useAddAddress } from "../../queries/addressQueries";
 
 const initialFormData = {
   fullName: "",
@@ -13,9 +13,9 @@ const initialFormData = {
 };
 
 const AddressForm = ({ address, onCancel, onSuccess }) => {
-  const { addAddress, addingAddress } = useAddressStore();
-
   const [formData, setFormData] = useState(initialFormData);
+
+  const { mutateAsync: addAddress, isPending: addingAddress } = useAddAddress();
 
   useEffect(() => {
     if (address) {
@@ -45,10 +45,11 @@ const AddressForm = ({ address, onCancel, onSuccess }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const success = await addAddress(formData);
-
-    if (success) {
+    try {
+      await addAddress(formData);
       onSuccess?.();
+    } catch (error) {
+      console.log("Failed to add address", error);
     }
   };
 

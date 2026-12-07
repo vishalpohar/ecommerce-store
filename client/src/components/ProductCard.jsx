@@ -1,9 +1,13 @@
 import { Handbag, Heart, Plus, Star } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { useUserStore } from "../stores/useUserStore";
-import { useCartStore } from "../stores/useCartStore";
-import { useWishlistStore } from "../stores/useWishlistStore";
 import { formatPriceInRupees } from "../utils/formatCurrency";
+import {
+  useAddToWishlist,
+  useIsInWishlist,
+  useRemoveFromWishlist,
+} from "../queries/wishlishtQueries";
+import { useAuthProfile } from "../queries/userQueries";
+import { useAddToCart } from "../queries/cartQueries";
 
 const getOptimizedImage = (url, width = 450) => {
   if (!url || !url.includes("/upload/")) return url;
@@ -11,13 +15,17 @@ const getOptimizedImage = (url, width = 450) => {
 };
 
 const ProductCard = ({ product, inCart = false }) => {
-  const { user } = useUserStore();
-  const { addToCart } = useCartStore();
-  const { addToWishlist, removeFromWishlist, isInWishlist } =
-    useWishlistStore();
+  const {data: user} = useAuthProfile();
+  const {mutate: addToCart} = useAddToCart();
   const navigate = useNavigate();
 
-  const wishlisted = isInWishlist(product._id);
+  const { mutate: addToWishlist, isPending: isAdding } = useAddToWishlist();
+  const { mutate: removeFromWishlist, isPending: isRemoving } =
+    useRemoveFromWishlist();
+
+  const wishlisted = useIsInWishlist(product._id);
+
+  const isWishlistBusy = isAdding || isRemoving;
 
   const handleAddToCart = () => {
     if (!user) {
@@ -67,6 +75,7 @@ const ProductCard = ({ product, inCart = false }) => {
         <button
           type="button"
           onClick={handleWishlist}
+          disabled={isWishlistBusy}
           aria-label={
             wishlisted
               ? `Remove ${product.name} from wishlist`

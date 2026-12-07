@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-import { useProductStore } from "../../stores/useProductStore";
-import { useCartStore } from "../../stores/useCartStore";
-
 import ProductCard from "../../components/ProductCard";
 import SkeletonLoader from "../../components/SkeletonLoader";
 import EmptySearchPage from "./EmptySearchPage";
 import { ThreeDotsLoader } from "../../components/LoadingSpinner";
 import SortDropdown from "../../components/ui/SortDropdown";
+import { useInfiniteSearchProduct } from "../../queries/productQueries";
+import { useCart } from "../../queries/cartQueries";
+import { useMemo } from "react";
+import { useAuthProfile } from "../../queries/userQueries";
 
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest First" },
@@ -20,44 +21,50 @@ const SearchPage = () => {
   const { search } = useLocation();
   const query = new URLSearchParams(search).get("query");
 
-  const {
-    searchProducts,
-    searchedProducts,
-    totalPages,
-    isSearching,
-    clearSearchedProducts,
-  } = useProductStore();
-  const { isInCart } = useCartStore();
-
   const [sortBy, setSortBy] = useState("newest");
-  const [page, setPage] = useState(1);
+
+  const { data: user } = useAuthProfile();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
+
+  const {
+    data,
+    isLoading: isSearching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteSearchProduct(query, sortBy, 10);
 
   const loadMoreRef = useRef(null);
 
+  const searchedProducts = useMemo(() => {
+    if (!data?.pages) return [];
+    return data.pages.flatMap(
+      (pageData) =>
+        pageData?.searchResult ??
+        pageData?.searchResults ??
+        pageData?.products ??
+        [],
+    );
+  }, [data]);
+
+  const cartProductIds = useMemo(
+    () => new Set(cart.map((item) => item._id)),
+    [cart],
+  );
+
   const isInitialLoading = isSearching && searchedProducts.length === 0;
-
-  useEffect(() => {
-    setPage(1);
-    if (query) searchProducts(query, sortBy, 1, false);
-
-    return () => clearSearchedProducts();
-  }, [query, sortBy]);
-
-  const loadMore = () => {
-    searchProducts(query, sortBy, page + 1, true);
-    setPage((p) => p + 1);
-  };
 
   // Intersection Observer for infinite scroll
   useEffect(() => {
-    if (!loadMoreRef.current) return;
+    const target = loadMoreRef.current;
+    if (!target || !hasNextPage) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
 
-        if (entry.isIntersecting && !isSearching && page < totalPages) {
-          loadMore();
+        if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
         }
       },
       {
@@ -68,7 +75,7 @@ const SearchPage = () => {
     observer.observe(loadMoreRef.current);
 
     return () => observer.disconnect();
-  }, [page, totalPages, isSearching]);
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, query, sortBy]);
 
   return (
     <div className="py-4">
@@ -103,7 +110,7 @@ const SearchPage = () => {
                 <ProductCard
                   key={product._id}
                   product={product}
-                  inCart={isInCart(product._id)}
+                  inCart={cartProductIds.has(product._id)}
                 />
               ))}
             </div>

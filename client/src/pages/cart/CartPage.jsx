@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import CartItem from "../../components/CartItem";
 import OrderSummary from "../../components/OrderSummary";
 import PeopleAlsoBought from "../../components/PeopleAlsoBought";
-import { useCartStore } from "../../stores/useCartStore";
+import { useAuthProfile } from "../../queries/userQueries";
+import { useCart } from "../../queries/cartQueries";
 import EmptyCartPage from "./EmptyCartPage";
 
 const CartItemSkeleton = () => (
@@ -20,7 +21,10 @@ const CartItemSkeleton = () => (
 
 const CartPage = () => {
   const navigate = useNavigate();
-  const { cart, isFetchingCart } = useCartStore();
+  const { data: user } = useAuthProfile();
+  const { data: cart = [], isPending: isFetchingCart } = useCart({
+    enabled: Boolean(user),
+  });
 
   const handleCheckout = () => {
     navigate("/checkout", { state: { source: "cart" } });

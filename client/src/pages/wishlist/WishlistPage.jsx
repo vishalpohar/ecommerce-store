@@ -1,21 +1,25 @@
 import { Heart } from "lucide-react";
-import { useEffect } from "react";
-
-import { useCartStore } from "../../stores/useCartStore";
-import { useWishlistStore } from "../../stores/useWishlistStore";
 
 import PeopleAlsoBought from "../../components/PeopleAlsoBought";
 import ProductCard from "../../components/ProductCard";
 import SkeletonLoader from "../../components/SkeletonLoader";
 import EmptyWishlistPage from "./EmptyWishlistPage";
+import { useCart } from "../../queries/cartQueries";
+import { useGetWishlist } from "../../queries/wishlishtQueries";
+import { useAuthProfile } from "../../queries/userQueries";
+import { useMemo } from "react";
 
 const WishlistPage = () => {
-  const { getWishlist, wishlist, isWishlistLoading } = useWishlistStore();
-  const { isInCart } = useCartStore();
+  const { data: wishlist = [], isLoading: isWishlistLoading } =
+    useGetWishlist();
 
-  useEffect(() => {
-    getWishlist();
-  }, [getWishlist]);
+  const { data: user } = useAuthProfile();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
+  
+  const cartProductIds = useMemo(
+    () => new Set(cart.map((item) => item._id)),
+    [cart],
+  );
 
   if (!isWishlistLoading && wishlist.length === 0) {
     return <EmptyWishlistPage />;
@@ -60,7 +64,7 @@ const WishlistPage = () => {
                 <ProductCard
                   key={product._id}
                   product={product}
-                  inCart={isInCart(product._id)}
+                  inCart={cartProductIds.has(product._id)}
                 />
               ))}
             </div>

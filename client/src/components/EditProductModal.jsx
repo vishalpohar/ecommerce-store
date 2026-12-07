@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { X, ImagePlus, Trash2, LoaderCircle } from "lucide-react";
-import { useProductStore } from "../stores/useProductStore";
+import { useUpdateProduct } from "../queries/productQueries";
 
 const EditProductModal = ({ product, onClose }) => {
-  const updateProduct = useProductStore((state) => state.updateProduct);
-
-  const isUpdatingProduct = useProductStore((state) => state.isUpdatingProduct);
+  const {mutateAsync: updateProduct, isPending: isUpdatingProduct} = useUpdateProduct();
 
   const [formData, setFormData] = useState({
     name: product.name || "",
@@ -80,7 +78,7 @@ const EditProductModal = ({ product, onClose }) => {
       payload.image = null;
     }
 
-    const updatedProduct = await updateProduct(product._id, payload);
+    const updatedProduct = await updateProduct({productId: product._id, productData: payload});
 
     if (updatedProduct) {
       onClose();

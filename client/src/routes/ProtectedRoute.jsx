@@ -1,15 +1,15 @@
 import { Navigate } from "react-router-dom";
-import { useUserStore } from "../stores/useUserStore";
+import { useAuthProfile } from "../queries/userQueries";
 
 const ProtectedRoute = ({ children, sellerOnly = false }) => {
-  const { user } = useUserStore();
+  const {data: user} = useAuthProfile();
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
   if (sellerOnly && user.role !== "seller") {
-    return <Navigate to="/" />;
+    return <Navigate to="/" replace />;
   }
   return children;
 };

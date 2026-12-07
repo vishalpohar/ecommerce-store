@@ -1,8 +1,7 @@
 import { RefreshCw, ShieldCheck, Truck } from "lucide-react";
-import { useEffect } from "react";
 import CategoryItem from "../components/CategoryItem";
 import FeaturedProducts from "../components/FeaturedProducts";
-import { useProductStore } from "../stores/useProductStore";
+import { useFeaturedProducts } from "../queries/productQueries";
 import Carousel from "../components/Carousel";
 import SkeletonLoader from "../components/SkeletonLoader";
 
@@ -26,14 +25,10 @@ const HIGHLIGHTS = [
 
 const HomePage = () => {
   const {
-    fetchFeaturedProducts,
-    featuredProducts,
-    isFetchingFeaturedProducts,
-  } = useProductStore();
-
-  useEffect(() => {
-    fetchFeaturedProducts();
-  }, [fetchFeaturedProducts]);
+    data: featuredProducts = [],
+    isLoading: isFetchingFeaturedProducts,
+    isError,
+  } = useFeaturedProducts();
 
   return (
     <div className="min-h-[90vh] bg-gradient-to-b from-gray-50/80 via-white to-white">
@@ -87,9 +82,7 @@ const HomePage = () => {
 
         {/* Featured Products */}
         <section aria-label="Featured products">
-          {!isFetchingFeaturedProducts && featuredProducts.length > 0 ? (
-            <FeaturedProducts featuredProducts={featuredProducts} />
-          ) : (
+          {isFetchingFeaturedProducts ? (
             <div className="flex gap-4 h-80 overflow-x-auto pb-2">
               {Array.from({ length: 6 }).map((_, index) => (
                 <div className="w-[180px] md:w-[220px] shrink-0" key={index}>
@@ -97,6 +90,12 @@ const HomePage = () => {
                 </div>
               ))}
             </div>
+          ) : isError ? (
+            <p className="text-center text-sm text-gray-500 py-8">
+              Unable to load featured products right now.
+            </p>
+          ) : (
+            <FeaturedProducts featuredProducts={featuredProducts} />
           )}
         </section>
       </div>

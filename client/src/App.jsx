@@ -1,19 +1,18 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense } from "react";
 import { Toaster } from "react-hot-toast";
 
-import { useUserStore } from "./stores/useUserStore";
+import { useAuthProfile } from "./queries/userQueries";
 
 import AuthLayout from "./layouts/AuthLayout";
 import PublicLayout from "./layouts/PublicLayout";
-
 import ProtectedRoute from "./routes/ProtectedRoute";
 
 import { ThreeDotsLoader } from "./components/LoadingSpinner";
 import ScrollToTop from "./components/ScrollToTop";
-import { useCartStore } from "./stores/useCartStore";
 
 import "./index.css";
+import { useCart } from "./queries/cartQueries";
 
 const SignUpPage = lazy(() => import("./pages/SignUpPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -30,25 +29,20 @@ const PurchaseSuccessPage = lazy(() => import("./pages/PurchaseSuccessPage"));
 const PurchaseCancelPage = lazy(() => import("./pages/PurchaseCancelPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
+const PageLoader = () => (
+  <div className="flex justify-center items-center">
+    <ThreeDotsLoader height="90" />
+  </div>
+);
+
 function App() {
-  const { user, checkAuth, checkingAuth } = useUserStore();
-  const { getCartItems } = useCartStore();
+  const { data: user, isPending: checkingAuth } = useAuthProfile();
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
+  useCart({ enabled: Boolean(user) });
 
-  useEffect(() => {
-    if (user) {
-      getCartItems();
-    }
-  }, [user]);
-
-  const PageLoader = () => (
-    <div className="flex justify-center items-center">
-      <ThreeDotsLoader height="90" />
-    </div>
-  );
+  if (checkingAuth) {
+    return <PageLoader />;
+  }
 
   return (
     <>
@@ -60,7 +54,7 @@ function App() {
             path="/signup"
             element={
               <Suspense fallback={<PageLoader />}>
-                {!user ? <SignUpPage /> : <Navigate to="/" />}
+                {!user ? <SignUpPage /> : <Navigate to="/" replace />}
               </Suspense>
             }
           />
@@ -68,7 +62,7 @@ function App() {
             path="/login"
             element={
               <Suspense fallback={<PageLoader />}>
-                {!user ? <LoginPage /> : <Navigate to="/" />}
+                {!user ? <LoginPage /> : <Navigate to="/" replace />}
               </Suspense>
             }
           />
@@ -184,7 +178,7 @@ function App() {
             }
           />
         </Route>
-        <Route path="*" element={<Navigate to="/not-found" />} />
+        <Route path="*" element={<Navigate to="/not-found" replace />} />
       </Routes>
 
       <Toaster />

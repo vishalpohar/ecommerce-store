@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { useParams } from "react-router-dom";
 
 import { ThreeDotsLoader } from "../../components/LoadingSpinner";
@@ -7,9 +7,10 @@ import ProductCard from "../../components/ProductCard";
 import SkeletonLoader from "../../components/SkeletonLoader";
 import SortDropdown from "../../components/ui/SortDropdown";
 
-import { useCartStore } from "../../stores/useCartStore";
-import { useProductStore } from "../../stores/useProductStore";
 import EmptyCategoryPage from "./EmptyCategoryPage";
+import { useInfiniteCategoryProducts } from "../../queries/productQueries";
+import { useCart } from "../../queries/cartQueries";
+import { useAuthProfile } from "../../queries/userQueries";
 
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest First" },
@@ -18,59 +19,56 @@ const SORT_OPTIONS = [
 ];
 
 const CategoryPage = () => {
-  const {
-    fetchProductsByCategory,
-    categoryProducts,
-    totalPages,
-    isFetchingCategory,
-  } = useProductStore();
-  const { isInCart } = useCartStore();
-
   const { category } = useParams();
-
-  const [page, setPage] = useState(1);
   const [sortBy, setSortBy] = useState("newest");
+
+  const { data: user } = useAuthProfile();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
+
+  const {
+    data,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    isError,
+  } = useInfiniteCategoryProducts(category, sortBy, 10);
 
   const loadMoreRef = useRef(null);
 
-  const isInitialLoading = isFetchingCategory && categoryProducts.length === 0;
+  const categoryProducts = useMemo(() => {
+    if (!data?.pages) return [];
+    return data.pages.flatMap((pageData) =>
+      Array.isArray(pageData) ? pageData : (pageData?.products ?? []),
+    );
+  }, [data]);
 
-  useEffect(() => {
-    setPage(1);
-    fetchProductsByCategory(category, sortBy, 1, false);
-  }, [category, sortBy, fetchProductsByCategory]);
+  const cartProductIds = useMemo(
+    () => new Set(cart.map((item) => item._id)),
+    [cart],
+  );
 
   // Intersection Observer for infinite scroll
   useEffect(() => {
-    if (!loadMoreRef.current) return;
+    const target = loadMoreRef.current;
+    if (!target || !hasNextPage) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (
-          entries[0].isIntersecting &&
-          !isFetchingCategory &&
-          page < totalPages
-        ) {
-          const nextPage = page + 1;
-          fetchProductsByCategory(category, sortBy, nextPage, true);
-          setPage(nextPage);
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
         }
       },
       { rootMargin: "120px" },
     );
 
-    observer.observe(loadMoreRef.current);
+    observer.observe(target);
     return () => observer.disconnect();
-  }, [
-    page,
-    totalPages,
-    isFetchingCategory,
-    category,
-    sortBy,
-    fetchProductsByCategory,
-  ]);
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, category, sortBy]);
 
-  if (!isFetchingCategory && categoryProducts.length === 0) {
+  const isInitialLoading = isLoading && categoryProducts.length === 0;
+
+  if (!isLoading && !isError && categoryProducts.length === 0) {
     return <EmptyCategoryPage />;
   }
 
@@ -114,7 +112,7 @@ const CategoryPage = () => {
                 <ProductCard
                   key={product._id}
                   product={product}
-                  inCart={isInCart(product._id)}
+                  inCart={cartProductIds.has(product._id)}
                 />
               ))}
             </div>
@@ -124,7 +122,7 @@ const CategoryPage = () => {
         {/* Infinite scroll trigger */}
         <div ref={loadMoreRef} className="h-10" />
 
-        {isFetchingCategory && !isInitialLoading && (
+        {isLoading && !isInitialLoading && (
           <div className="flex justify-center py-4">
             <ThreeDotsLoader height="10" color="#4b5563" />
           </div>

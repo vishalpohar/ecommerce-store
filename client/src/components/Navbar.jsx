@@ -12,9 +12,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useCartStore } from "../stores/useCartStore";
-import { useUserStore } from "../stores/useUserStore";
 import SearchBar from "./SearchBar";
+import { useAuthProfile, useLogout } from "../queries/userQueries";
+import { useCart } from "../queries/cartQueries";
 
 const navLinks = [
   {
@@ -51,9 +51,11 @@ const getDisplayName = (name) => {
 };
 
 const Navbar = () => {
-  const { user, logout } = useUserStore();
+  const { data: user } = useAuthProfile();
+  const { mutate: logout } = useLogout();
+
   const isSeller = user?.role === "seller";
-  const { cart } = useCartStore();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
 
   const [isMobileMenu, setIsMobileMenu] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -170,7 +172,7 @@ const Navbar = () => {
                   <button
                     type="button"
                     onClick={logout}
-                    aria-label="Log out"
+                    aria-label="Logout"
                     className="relative group p-2 rounded-full text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors duration-200">
                     <LogOut className="w-5 h-5" aria-hidden="true" />
                     <span className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs px-2.5 py-1 rounded-md opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200 whitespace-nowrap">

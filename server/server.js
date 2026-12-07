@@ -30,7 +30,7 @@ app.use(
   }),
 );
 
-app.use(compression());
+app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
 app.use(globalLimiter);

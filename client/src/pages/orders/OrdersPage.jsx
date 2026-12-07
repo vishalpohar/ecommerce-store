@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, Package } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { useProductStore } from "../../stores/useProductStore";
 import EmptyOrdersPage from "./EmptyOrdersPage";
 import OrderDetailsCard from "./OrderDetailsCard";
+import { useMyOrders } from "../../queries/productQueries";
 
 const OrderSkeleton = () => (
   <div
@@ -29,24 +29,21 @@ const OrderSkeleton = () => (
 
 const OrdersPage = () => {
   const [page, setPage] = useState(1);
-  const { ordersByPage, totalPages, getMyOrders, isFetchingOrders } =
-    useProductStore();
+
+  const { data, isLoading: isFetchingOrders, isFetching, isError } = useMyOrders(page, 5);
+  
+  const currentOrders = Array.isArray(data) ? data : (data?.orders ?? []);
+  const totalPages = Math.max(1, data?.totalPages ?? 1)
 
   const handlePageChange = (newPage) => {
     setPage(newPage);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const isPreviousDisabled = page === 1;
-  const isNextDisabled = page >= totalPages;
+  const isPreviousDisabled = page <= 1 || isFetching;
+  const isNextDisabled = page >= totalPages || isFetching;
 
-  useEffect(() => {
-    getMyOrders(page);
-  }, [page, getMyOrders]);
-
-  const currentOrders = ordersByPage[page] || [];
-
-  if (!isFetchingOrders && currentOrders.length === 0) {
+  if (!isFetchingOrders && !isError && currentOrders.length === 0) {
     return <EmptyOrdersPage />;
   }
 
@@ -83,6 +80,10 @@ const OrdersPage = () => {
                 <OrderSkeleton key={i} />
               ))}
             </div>
+          ) : isError ? (
+            <p className="text-center text-sm text-red-600 py-10">
+              Unable to load your orders right now. Please try again.
+            </p>
           ) : (
             <div className="space-y-6">
               {currentOrders.map((order) => (

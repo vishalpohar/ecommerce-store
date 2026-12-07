@@ -15,12 +15,16 @@ import { toast } from "react-hot-toast";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import PeopleAlsoBought from "../components/PeopleAlsoBought";
-import { useCartStore } from "../stores/useCartStore";
-import { useProductStore } from "../stores/useProductStore";
-import { useUserStore } from "../stores/useUserStore";
-import { useWishlistStore } from "../stores/useWishlistStore";
 import { formatPriceInRupees } from "../utils/formatCurrency";
 import { hasMultipleSizes } from "../utils/sizeOptions";
+import { useProductById } from "../queries/productQueries";
+import {
+  useAddToWishlist,
+  useIsInWishlist,
+  useRemoveFromWishlist,
+} from "../queries/wishlishtQueries";
+import { useAuthProfile } from "../queries/userQueries";
+import { useAddToCart, useCart, useIsInCart, useUpdateCartItem } from "../queries/cartQueries";
 
 const getOptimizedImage = (url, width = 900) => {
   if (!url || !url.includes("/upload/")) return url;
@@ -77,20 +81,31 @@ const ProductDetailsPage = () => {
   const { id: productId } = useParams();
   const navigate = useNavigate();
 
-  const { user } = useUserStore();
-  const { fetchProductById, product, isFetchingProduct } = useProductStore();
-  const { cart, addToCart, updateSize, isInCart } = useCartStore();
-  const { addToWishlist, removeFromWishlist, isInWishlist } =
-    useWishlistStore();
+  const { data: product, isLoading: isFetchingProduct } =
+    useProductById(productId);
+  const { data: user } = useAuthProfile();
+  const isLoggedIn = Boolean(user);
+
+  const { data: cart = [] } = useCart({ enabled: isLoggedIn });
+  const { mutate: addToCart, isPending: isAddingToCart } = useAddToCart();
+  const { mutate: updateCartItem, isPending: isUpdatingCart } =
+    useUpdateCartItem();
+  const { mutate: addToWishlist, isPending: isAddingWishlist } =
+    useAddToWishlist();
+  const { mutate: removeFromWishlist, isPending: isRemovingWishlist } =
+    useRemoveFromWishlist();
+
+  const wishlisted = useIsInWishlist(productId, { enabled: isLoggedIn });
+  const inCart = useIsInCart(productId, { enabled: isLoggedIn });
+
+  const isWishlistBusy = isAddingWishlist || isRemovingWishlist;
 
   const [quantity, setQuantity] = useState(1);
   const [selectedSize, setSelectedSize] = useState("");
   const [sizeError, setSizeError] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const inCart = isInCart(productId);
   const cartItem = cart.find((item) => item._id === productId);
-  const inWishlist = isInWishlist(productId);
 
   const isLoading = isFetchingProduct || !product || product._id !== productId;
   const showSizeSelector = !isLoading && hasMultipleSizes(product.sizes);
@@ -101,10 +116,9 @@ const ProductDetailsPage = () => {
       setSelectedSize("");
       setSizeError(false);
       setIsExpanded(false);
-      fetchProductById(productId);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [productId, fetchProductById]);
+  }, [productId]);
 
   // Sync default size once product loads
   useEffect(() => {
@@ -148,10 +162,21 @@ const ProductDetailsPage = () => {
     });
   };
 
-  const handleUpdateCartSize = async () => {
-    if (!validateSize()) return;
-    await updateSize(product._id, selectedSize);
-    toast.success(`Updated size to ${selectedSize}`);
+  const handleUpdateCartSize = () => {
+    if (!validateSize() || !cartItem) return;
+
+    updateCartItem(
+      {
+        productId: product._id,
+        quantity: cartItem.quantity,
+        size: selectedSize,
+      },
+      {
+        onSuccess: () => {
+          toast.success(`Updated size to ${selectedSize}`);
+        },
+      },
+    );
   };
 
   const handleWishlist = () => {
@@ -159,7 +184,7 @@ const ProductDetailsPage = () => {
       navigate("/login");
       return;
     }
-    if (inWishlist) {
+    if (wishlisted) {
       removeFromWishlist(product._id);
     } else {
       addToWishlist(product);
@@ -257,18 +282,19 @@ const ProductDetailsPage = () => {
                 {/* Wishlist Toggle */}
                 <button
                   type="button"
+                  disabled={isWishlistBusy}
                   onClick={handleWishlist}
                   aria-label={
-                    inWishlist
+                    wishlisted
                       ? `Remove ${product.name} from wishlist`
                       : `Add ${product.name} to wishlist`
                   }
-                  aria-pressed={inWishlist}
+                  aria-pressed={wishlisted}
                   className="absolute top-4 right-4 p-2.5 sm:p-3 rounded-full bg-white/90 backdrop-blur-xs shadow-sm hover:bg-white hover:scale-105 transition-all duration-200">
                   <Heart
                     aria-hidden="true"
                     className={`w-5 h-5 transition-colors duration-200 ${
-                      inWishlist
+                      wishlisted
                         ? "fill-red-500 text-red-500"
                         : "text-gray-600 hover:text-gray-900"
                     }`}
@@ -431,6 +457,7 @@ const ProductDetailsPage = () => {
                   {hasChangedCartSize ? (
                     <button
                       type="button"
+                      disabled={isUpdatingCart}
                       onClick={handleUpdateCartSize}
                       className="flex-1 inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-blue-600 text-white text-sm sm:text-base font-semibold py-3.5 px-6 rounded-xl shadow-xs hover:shadow-md transition-all duration-200">
                       <Handbag className="w-4 h-4" aria-hidden="true" />
@@ -450,6 +477,7 @@ const ProductDetailsPage = () => {
                   ) : (
                     <button
                       type="button"
+                      disabled={isAddingToCart}
                       onClick={handleAddToCart}
                       className="flex-1 inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-blue-600 text-white text-sm sm:text-base font-semibold py-3.5 px-6 rounded-xl shadow-xs hover:shadow-md transition-all duration-200">
                       <Handbag className="w-4 h-4" aria-hidden="true" />

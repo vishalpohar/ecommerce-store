@@ -1,21 +1,19 @@
 import { TrendingUp } from "lucide-react";
-import { useEffect } from "react";
-import { useCartStore } from "../stores/useCartStore";
-import { useProductStore } from "../stores/useProductStore";
+import { useAuthProfile } from "../queries/userQueries";
+import { useCart } from "../queries/cartQueries";
+import { useProductRecommendations } from "../queries/productQueries";
 import ProductCard from "./ProductCard";
 import SkeletonLoader from "./SkeletonLoader";
 
 const PeopleAlsoBought = () => {
-  const {
-    fetchRecommendations,
-    recommendedProducts,
-    isFetchingRecommendations,
-  } = useProductStore();
-  const { isInCart } = useCartStore();
+  const { data: user } = useAuthProfile();
+  const { data: cart = [] } = useCart({ enabled: Boolean(user) });
 
-  useEffect(() => {
-    fetchRecommendations();
-  }, [fetchRecommendations]);
+  const {
+    data: recommendedProducts = [],
+    isLoading: isFetchingRecommendations,
+    isError,
+  } = useProductRecommendations();
 
   if (!isFetchingRecommendations && recommendedProducts.length === 0) {
     return null;
@@ -41,21 +39,31 @@ const PeopleAlsoBought = () => {
 
       {/* Horizontal Snap Rail on Mobile / Clean Grid on Desktop */}
       <div className="flex lg:grid lg:grid-cols-4 gap-3 sm:gap-5 overflow-x-auto lg:overflow-visible pb-2 snap-x snap-mandatory">
-        {isFetchingRecommendations
-          ? Array.from({ length: 4 }).map((_, index) => (
-              <div
-                key={index}
-                className="w-[200px] sm:w-[240px] lg:w-auto shrink-0 snap-start">
-                <SkeletonLoader />
-              </div>
-            ))
-          : recommendedProducts.map((product) => (
+        {isFetchingRecommendations ? (
+          Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="w-[200px] sm:w-[240px] lg:w-auto shrink-0 snap-start">
+              <SkeletonLoader />
+            </div>
+          ))
+        ) : isError ? (
+          <p className="text-center text-sm text-red-600 py-10">
+            Unable to load recommendations right now. Please try again.
+          </p>
+        ) : (
+          recommendedProducts.map((product) => {
+            const inCart = cart.some((item) => item._id === product._id);
+
+            return (
               <div
                 key={product._id}
                 className="w-[200px] sm:w-[240px] lg:w-auto shrink-0 snap-start">
-                <ProductCard product={product} inCart={isInCart(product._id)} />
+                <ProductCard product={product} inCart={inCart} />
               </div>
-            ))}
+            );
+          })
+        )}
       </div>
     </section>
   );

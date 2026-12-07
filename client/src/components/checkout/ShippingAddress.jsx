@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { MapPin, Plus, Pencil, Trash2, CheckCircle2 } from "lucide-react";
+import { MapPin, Pencil, Trash2, CheckCircle2 } from "lucide-react";
 
 import AddressForm from "./AddressForm";
-import { useAddressStore } from "../../stores/useAddressStore";
+import { useDeleteAddress } from "../../queries/addressQueries";
 
 const ShippingAddress = ({ address, loading }) => {
   const [showForm, setShowForm] = useState(false);
 
-  const { deleteAddress, deletingAddress } = useAddressStore();
+  const {mutateAsync: deleteAddress, isPending: deletingAddress} = useDeleteAddress();
 
   const handleDelete = async () => {
     const success = await deleteAddress();

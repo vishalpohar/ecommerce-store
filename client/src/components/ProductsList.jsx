@@ -1,7 +1,19 @@
-import { Edit, Eye, Package, Star, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Edit,
+  Eye,
+  Package,
+  Star,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useProductStore } from "../stores/useProductStore";
+import {
+  useSellerProducts,
+  useToggleFeatured,
+  useDeleteProduct,
+} from "../queries/productQueries";
 import { formatPriceInRupees } from "../utils/formatCurrency";
 import EditProductModal from "./EditProductModal";
 import { ThreeDotsLoader } from "./LoadingSpinner";
@@ -13,62 +25,86 @@ const getOptimizedThumb = (url) => {
 
 const ProductsList = () => {
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   const {
-    fetchSellerProducts,
-    deleteProduct,
-    toggleFeaturedProduct,
-    products,
-    totalPages,
-    isFetchingSellerProducts,
-  } = useProductStore();
+    data: sellerData,
+    isLoading,
+    isFetching,
+    isError,
+  } = useSellerProducts(page, limit);
 
-  const loadMoreRef = useRef(null);
+  const { mutate: toggleFeatured, isPending: isTogglingFeatured } =
+    useToggleFeatured();
+  const { mutate: deleteProduct, isPending: isDeletingProduct } =
+    useDeleteProduct();
 
+  const products = Array.isArray(sellerData)
+    ? sellerData
+    : (sellerData?.products ?? []);
+  const totalPages = Math.max(1, sellerData?.totalPages ?? 1);
+  const totalProducts = sellerData?.totalProducts ?? products.length;
+
+  // Reset to page 1 whenever page size changes
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
+
+  // Clamp page if totalPages shrinks after deletions or filter changes
   useEffect(() => {
-    fetchSellerProducts(1);
-  }, [fetchSellerProducts]);
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
 
-  // Intersection Observer for infinite scroll
-  useEffect(() => {
-    if (!loadMoreRef.current) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (
-          entries[0].isIntersecting &&
-          !isFetchingSellerProducts &&
-          page < totalPages
-        ) {
-          const nextPage = page + 1;
-          fetchSellerProducts(nextPage);
-          setPage(nextPage);
-        }
-      },
-      { rootMargin: "100px" },
-    );
-
-    observer.observe(loadMoreRef.current);
-    return () => observer.disconnect();
-  }, [page, totalPages, isFetchingSellerProducts, fetchSellerProducts]);
-
-  const hasProducts = products && products.length > 0;
+  const hasProducts = products.length > 0;
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
       {/* Header */}
-      <div className="px-5 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex items-center justify-between gap-4">
+      <div className="px-5 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            {products?.length || 0}{" "}
-            {products?.length === 1 ? "product" : "products"} loaded
+            Showing{" "}
+            <span className="font-medium text-gray-700">{products.length}</span>{" "}
+            {totalProducts > products.length ? `of ${totalProducts} ` : ""}
+            {products.length === 1 ? "product" : "products"} (Page {page} of{" "}
+            {totalPages})
           </p>
         </div>
+
+        <label className="flex items-center gap-2 text-xs sm:text-sm text-gray-600">
+          <span>Per page:</span>
+          <select
+            value={limit}
+            onChange={(e) => handleLimitChange(Number(e.target.value))}
+            className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-gray-900">
+            <option value={5}>5</option>
+            <option value={10}>10</option>
+            <option value={20}>20</option>
+            <option value={50}>50</option>
+          </select>
+        </label>
       </div>
 
+      {/* Error State */}
+      {isError && (
+        <div className="py-12 px-4 text-center text-sm text-red-600">
+          Failed to load seller products. Please try again.
+        </div>
+      )}
+
+      {/* Initial Loader */}
+      {isLoading && !hasProducts && (
+        <div className="flex justify-center py-12">
+          <ThreeDotsLoader height="10" color="#4b5563" />
+        </div>
+      )}
+
       {/* Table */}
-      {hasProducts && (
+      {!isLoading && hasProducts && (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead className="bg-gray-50/60 border-b border-gray-100">
@@ -145,14 +181,15 @@ const ProductsList = () => {
                   <td className="px-5 sm:px-6 py-4 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => toggleFeaturedProduct(product._id)}
+                      disabled={isTogglingFeatured}
+                      onClick={() => toggleFeatured(product._id)}
                       aria-label={
                         product.isFeatured
                           ? `Remove ${product.name} from featured`
                           : `Mark ${product.name} as featured`
                       }
                       aria-pressed={product.isFeatured}
-                      className={`p-2 rounded-xl transition-colors duration-200 ${
+                      className={`p-2 rounded-xl transition-colors duration-200 disabled:opacity-50 ${
                         product.isFeatured
                           ? "bg-amber-50 text-amber-500 hover:bg-amber-100"
                           : "bg-gray-100 text-gray-400 hover:bg-gray-200 hover:text-gray-600"
@@ -183,6 +220,7 @@ const ProductsList = () => {
                       </button>
                       <button
                         type="button"
+                        disabled={isDeletingProduct}
                         onClick={() => deleteProduct(product._id)}
                         aria-label={`Delete ${product.name}`}
                         className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors duration-200">
@@ -194,20 +232,54 @@ const ProductsList = () => {
               ))}
             </tbody>
           </table>
-
-          {/* Infinite scroll trigger */}
-          <div ref={loadMoreRef} className="h-6" />
         </div>
       )}
 
-      {isFetchingSellerProducts && (
-        <div className="flex justify-center py-6">
-          <ThreeDotsLoader height="10" color="#4b5563" />
+      {/* Standard Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="px-5 sm:px-6 py-4 border-t border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            disabled={page <= 1 || isFetching}
+            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-gray-300 bg-white text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Previous
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+              (pageNumber) => (
+                <button
+                  key={pageNumber}
+                  type="button"
+                  disabled={isFetching}
+                  onClick={() => setPage(pageNumber)}
+                  aria-current={pageNumber === page ? "page" : undefined}
+                  className={`min-w-8 h-8 px-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+                    pageNumber === page
+                      ? "bg-gray-900 text-white"
+                      : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
+                  }`}>
+                  {pageNumber}
+                </button>
+              ),
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={page >= totalPages || isFetching}
+            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-gray-300 bg-white text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
+            Next
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {/* Empty State */}
-      {!isFetchingSellerProducts && !hasProducts && (
+      {!isLoading && !hasProducts && !isError && (
         <div className="min-h-[36vh] flex flex-col justify-center items-center text-center py-12 px-4">
           <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center mb-4">
             <Package className="h-7 w-7 text-gray-400" aria-hidden="true" />

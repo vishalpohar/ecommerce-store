@@ -9,14 +9,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useUserStore } from "../stores/useUserStore";
+import { useLogin } from "../queries/userQueries";
 
 const LoginPage = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const { login, loading } = useUserStore();
+  const {mutate: login, isPending: loading} = useLogin();
 
   const handleSubmit = (e) => {
     e.preventDefault();
