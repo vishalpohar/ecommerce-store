@@ -14,9 +14,10 @@ import ScrollToTop from "./components/ScrollToTop";
 import "./index.css";
 import { useCart } from "./queries/cartQueries";
 
+import HomePage from "./pages/HomePage";
+
 const SignUpPage = lazy(() => import("./pages/SignUpPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
-const HomePage = lazy(() => import("./pages/HomePage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const CategoryPage = lazy(() => import("./pages/category/CategoryPage"));
 const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
@@ -39,10 +40,6 @@ function App() {
   const { data: user, isPending: checkingAuth } = useAuthProfile();
 
   useCart({ enabled: Boolean(user) });
-
-  if (checkingAuth) {
-    return <PageLoader />;
-  }
 
   return (
     <>
@@ -79,11 +76,7 @@ function App() {
         <Route element={<PublicLayout />}>
           <Route
             path="/"
-            element={
-              <Suspense fallback={<PageLoader />}>
-                <HomePage />
-              </Suspense>
-            }
+            element={ <HomePage /> }
           />
           <Route
             path="/category/:category"
