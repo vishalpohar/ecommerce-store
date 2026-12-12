@@ -122,7 +122,7 @@ const CategoryPage = () => {
         {/* Infinite scroll trigger */}
         <div ref={loadMoreRef} className="h-10" />
 
-        {isLoading && !isInitialLoading && (
+        {isFetchingNextPage && !isInitialLoading && (
           <div className="flex justify-center py-4">
             <ThreeDotsLoader height="10" color="#4b5563" />
           </div>

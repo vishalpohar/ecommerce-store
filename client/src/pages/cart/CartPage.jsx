@@ -2,10 +2,13 @@ import { Handbag } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import CartItem from "../../components/CartItem";
+import GiftCouponCard from "../../components/GiftCouponCard";
 import OrderSummary from "../../components/OrderSummary";
 import PeopleAlsoBought from "../../components/PeopleAlsoBought";
+
 import { useAuthProfile } from "../../queries/userQueries";
 import { useCart } from "../../queries/cartQueries";
+
 import EmptyCartPage from "./EmptyCartPage";
 
 const CartItemSkeleton = () => (
@@ -98,6 +101,7 @@ const CartPage = () => {
             aria-label="Order summary"
             className="lg:sticky lg:top-28 w-full lg:w-96 shrink-0 space-y-6">
             <OrderSummary handleCheckout={handleCheckout} />
+            <GiftCouponCard />
           </aside>
         </div>
 

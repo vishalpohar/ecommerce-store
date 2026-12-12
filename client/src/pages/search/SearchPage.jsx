@@ -118,7 +118,7 @@ const SearchPage = () => {
             {/* 👇 Infinite scroll trigger */}
             <div ref={loadMoreRef} className="h-10" />
 
-            {isSearching && <ThreeDotsLoader height="10" color="#4b5563" />}
+            {isFetchingNextPage && <ThreeDotsLoader height="10" color="#4b5563" />}
           </>
         )}
 

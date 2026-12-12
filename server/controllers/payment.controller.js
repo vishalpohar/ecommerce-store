@@ -7,6 +7,7 @@ import { stripe } from "../lib/stripe.js";
 
 import ApiError from "../utils/ApiError.js";
 import { createOrderImage } from "../utils/createOrderImage.js";
+import logger from "../utils/logger.js";
 
 export const createCheckoutSession = async (req, res, next) => {
   try {
@@ -76,7 +77,6 @@ export const createCheckoutSession = async (req, res, next) => {
 
     const lineItems = orderProducts.map((product) => {
       const amount = Math.round(product.price * 100);
-
       totalAmount += amount * product.quantity;
 
       return {
@@ -129,10 +129,8 @@ export const createCheckoutSession = async (req, res, next) => {
       line_items: lineItems,
       mode: "payment",
       currency: "inr",
-
       success_url: `${process.env.CLIENT_URL}/purchase-success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${process.env.CLIENT_URL}/purchase-cancel`,
-
       discounts: coupon
         ? [{ coupon: await createStripeCoupon(coupon.discountPercentage) }]
         : [],
@@ -151,6 +149,150 @@ export const createCheckoutSession = async (req, res, next) => {
   }
 };
 
+/**
+ * Shared idempotent order fulfillment called by both checkoutSuccess and stripeWebhook.
+ */
+async function fulfillCheckoutSession(session) {
+  if (session.payment_status !== "paid") {
+    throw new ApiError(400, "Payment not completed");
+  }
+
+  const userId = session.metadata?.userId;
+  const addressId = session.metadata?.addressId;
+  const rawProducts = session.metadata?.products;
+
+  if (!userId || !addressId || !rawProducts) {
+    throw new ApiError(400, "Missing checkout session metadata");
+  }
+
+  // Fast-path idempotency check
+  const existingOrder = await Order.findOne({ stripeSessionId: session.id });
+  if (existingOrder) {
+    return { order: existingOrder, alreadyProcessed: true };
+  }
+
+  const address = await Address.findOne({
+    _id: addressId,
+    user: userId,
+  }).lean();
+
+  if (!address) {
+    throw new ApiError(404, "Shipping address not found");
+  }
+
+  const requestedProducts = JSON.parse(rawProducts);
+  const productIds = requestedProducts.map((item) => item.p);
+
+  const dbProducts = await Product.find({
+    _id: { $in: productIds },
+  }).lean();
+
+  if (dbProducts.length !== productIds.length) {
+    throw new ApiError(404, "One or more products not found");
+  }
+
+  const productMap = new Map(
+    dbProducts.map((product) => [product._id.toString(), product]),
+  );
+
+  const orderProducts = requestedProducts.map((item) => {
+    const product = productMap.get(item.p);
+
+    if (!product) {
+      throw new ApiError(404, "Product not found");
+    }
+
+    return {
+      product: product._id,
+      name: product.name,
+      image: product.image,
+      imagePublicId: null,
+      seller: product.seller,
+      quantity: item.q,
+      size: item.s || "One Size",
+      price: product.price,
+      itemTotal: product.price * item.q,
+    };
+  });
+
+  let order;
+
+  try {
+    order = await Order.create({
+      user: userId,
+      products: orderProducts,
+      address: address._id,
+      shippingAddress: {
+        fullName: address.fullName,
+        phone: address.phone,
+        addressLine: address.addressLine,
+        city: address.city,
+        state: address.state,
+        postalCode: address.postalCode,
+        country: address.country,
+      },
+      totalAmount: session.amount_total / 100,
+      paymentMethod: "card",
+      paymentStatus: "paid",
+      stripeSessionId: session.id,
+    });
+  } catch (error) {
+    // Handle concurrent webhook + redirect fulfillment race via unique stripeSessionId index
+    if (error.code === 11000) {
+      const duplicateOrder = await Order.findOne({
+        stripeSessionId: session.id,
+      });
+
+      if (duplicateOrder) {
+        return { order: duplicateOrder, alreadyProcessed: true };
+      }
+    }
+
+    throw error;
+  }
+
+  // Snapshot each product image into order_images in parallel (non-fatal on transient upload error)
+  let imageUpdated = false;
+  await Promise.all(
+    order.products.map(async (item) => {
+      try {
+        const orderImage = await createOrderImage(
+          item.image,
+          order._id,
+          item.product,
+        );
+        item.image = orderImage.image;
+        item.imagePublicId = orderImage.publicId;
+        imageUpdated = true;
+      } catch (err) {
+        logger.error(
+          `Order image snapshot failed for order ${order._id}, product ${item.product}: ${err.message}`,
+        );
+      }
+    }),
+  );
+
+  if (imageUpdated) {
+    await order.save();
+  }
+
+  if (session.metadata.couponCode) {
+    await Coupon.findOneAndUpdate(
+      {
+        code: session.metadata.couponCode,
+        userId,
+      },
+      { isActive: false },
+    );
+  }
+
+  if (session.amount_total >= 300000) {
+    await createNewCoupon(userId);
+  }
+
+  return { order, alreadyProcessed: false };
+}
+
 export const checkoutSuccess = async (req, res, next) => {
   try {
     const { sessionId } = req.body;
@@ -161,153 +303,62 @@ export const checkoutSuccess = async (req, res, next) => {
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
 
-    if (session.payment_status !== "paid") {
-      return next(new ApiError(400, "Payment not completed"));
-    }
-
-    // Verify the session belongs to the authenticated user.
-    if (session.metadata.userId !== req.user._id.toString()) {
+    if (session.metadata?.userId !== req.user._id.toString()) {
       return next(new ApiError(403, "Unauthorized checkout session"));
     }
 
-    // Prevent duplicate order creation.
-    const existingOrder = await Order.findOne({
-      stripeSessionId: sessionId,
-    });
-
-    if (existingOrder) {
-      return res.status(200).json({
-        success: true,
-        message: "Order already processed",
-        orderId: existingOrder._id,
-        totalAmount: existingOrder.totalAmount,
-      });
-    }
-
-    // Retrieve address.
-    const address = await Address.findOne({
-      _id: session.metadata.addressId,
-      user: req.user._id,
-    }).lean();
-
-    if (!address) {
-      throw new ApiError(404, "Shipping address not found");
-    }
-
-    // Retrieve products from MongoDB.
-    const requestedProducts = JSON.parse(session.metadata.products);
-
-    const productIds = requestedProducts.map((item) => item.p);
-
-    const dbProducts = await Product.find({
-      _id: { $in: productIds },
-    }).lean();
-
-    if (dbProducts.length !== productIds.length) {
-      throw new ApiError(404, "One or more products not found");
-    }
-
-    const productMap = new Map(
-      dbProducts.map((product) => [product._id.toString(), product]),
-    );
-
-    const orderProducts = requestedProducts.map((item) => {
-      const product = productMap.get(item.p);
-
-      if (!product) {
-        throw new ApiError(404, "Product not found");
-      }
-
-      return {
-        product: product._id,
-        name: product.name,
-        image: product.image,
-        imagePublicId: null,
-        seller: product.seller,
-        quantity: item.q,
-        size: item.s || "One Size",
-        price: product.price,
-        itemTotal: product.price * item.q,
-      };
-    });
-
-    // Create the order only after successful payment.
-    let order;
-
-    try {
-      order = await Order.create({
-        user: req.user._id,
-        products: orderProducts,
-        address: address._id,
-        shippingAddress: {
-          fullName: address.fullName,
-          phone: address.phone,
-          addressLine: address.addressLine,
-          city: address.city,
-          state: address.state,
-          postalCode: address.postalCode,
-          country: address.country,
-        },
-        totalAmount: session.amount_total / 100,
-        paymentMethod: "card",
-        paymentStatus: "paid",
-        stripeSessionId: session.id,
-      });
-    } catch (error) {
-      if (error.code === 11000) {
-        const existingOrder = await Order.findOne({
-          stripeSessionId: session.id,
-        });
-
-        if (existingOrder) {
-          return res.status(200).json({
-            success: true,
-            message: "Order already processed",
-            orderId: existingOrder._id,
-            totalAmount: existingOrder.totalAmount,
-          });
-        }
-      }
-
-      throw error;
-    }
-
-    // Copy each product image into the order_images folder.
-    for (const item of order.products) {
-      const orderImage = await createOrderImage(
-        item.image,
-        order._id,
-        item.product,
-      );
-
-      item.image = orderImage.image;
-      item.imagePublicId = orderImage.publicId;
-    }
-
-    await order.save();
-
-    if (session.metadata.couponCode) {
-      await Coupon.findOneAndUpdate(
-        {
-          code: session.metadata.couponCode,
-          userId: session.metadata.userId,
-        },
-        { isActive: false },
-      );
-    }
-
-    if (session.amount_total >= 300000) {
-      await createNewCoupon(req.user._id);
-    }
+    const { order, alreadyProcessed } = await fulfillCheckoutSession(session);
 
     res.status(200).json({
       success: true,
-      message: "Payment successful and order created successfully.",
+      message: alreadyProcessed
+        ? "Order already processed"
+        : "Payment successful and order created successfully.",
       orderId: order._id,
       totalAmount: order.totalAmount,
     });
   } catch (error) {
     return next(error);
+  }
+};
+
+export const stripeWebhook = async (req, res) => {
+  const sig = req.headers["stripe-signature"];
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  if (!webhookSecret) {
+    logger.error("STRIPE_WEBHOOK_SECRET is not configured");
+    return res.status(500).json({ message: "Webhook secret not configured" });
+  }
+
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+  } catch (err) {
+    logger.error(
+      `Stripe webhook signature verification failed: ${err.message}`,
+    );
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
+      const session = event.data.object;
+      if (session.payment_status === "paid") {
+        await fulfillCheckoutSession(session);
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    logger.error(
+      `Stripe webhook fulfillment error (${event.id}): ${err.message}`,
+    );
+    // Return 500 so Stripe retries delivery automatically
+    return res.status(500).json({ message: "Webhook handler failed" });
   }
 };
 
@@ -329,7 +380,7 @@ async function createNewCoupon(userId) {
     code: couponCode,
     discountPercentage: 10,
     expirationDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    userId: userId,
+    userId,
   });
   await newCoupon.save();
 

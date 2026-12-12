@@ -46,7 +46,7 @@ const PurchaseSuccessPage = () => {
         );
 
         clearCart();
-        queryClient.invalidateQueries({ queryKey: ["orders"] });
+        queryClient.invalidateQueries({ queryKey: ["products", "orders"] });
         setOrderDetails(response.data);
 
         noticeTimer = setTimeout(() => setIsRedirecting(true), 8000);

@@ -48,8 +48,9 @@ export const generateDescription = async (req, res, next) => {
         contents: prompt,
       });
 
-      description = response.text.trim();
+      description = response.text?.trim() || "";
     } catch (aiError) {
+      logger.error(`Gemini generation error: ${aiError.message}`);
       return next(
         new ApiError(503, "AI service unavailable. Please try again later."),
       );

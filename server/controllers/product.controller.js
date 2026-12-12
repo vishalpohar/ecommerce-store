@@ -6,6 +6,16 @@ import Product from "../models/product.model.js";
 import logger from "../utils/logger.js";
 import ApiError from "../utils/ApiError.js";
 
+const FEATURED_PROJECTION = {
+  _id: 1,
+  name: 1,
+  image: 1,
+  price: 1,
+  isFeatured: 1,
+  category: 1,
+  sizes: 1,
+};
+
 const normalizeSizes = (sizes) => {
   if (!Array.isArray(sizes)) return ["One Size"];
   const cleaned = [
@@ -14,21 +24,60 @@ const normalizeSizes = (sizes) => {
   return cleaned.length > 0 ? cleaned : ["One Size"];
 };
 
+const escapeRegex = (str = "") =>
+  String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const parsePagination = (
+  queryPage,
+  queryLimit,
+  defaultLimit = 10,
+  maxLimit = 50,
+) => {
+  const page = Math.max(1, parseInt(queryPage, 10) || 1);
+  const limit = Math.min(
+    maxLimit,
+    Math.max(1, parseInt(queryLimit, 10) || defaultLimit),
+  );
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+async function updateFeaturedProductsCache() {
+  try {
+    const featuredProducts = await Product.find(
+      { isFeatured: true },
+      FEATURED_PROJECTION,
+    ).lean();
+    await redis.set("featured_products", JSON.stringify(featuredProducts));
+  } catch (error) {
+    logger.error(`Failed to update featured products cache: ${error.message}`);
+  }
+}
+
 export const getSellerProducts = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10 } = req.query;
+    const { page, limit, skip } = parsePagination(
+      req.query.page,
+      req.query.limit,
+      10,
+    );
 
-    const total = await Product.countDocuments({ seller: req.user._id });
+    const [products, total] = await Promise.all([
+      Product.find({ seller: req.user._id })
+        .sort({
+          createdAt: -1,
+        })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments({ seller: req.user._id }),
+    ]);
 
-    const products = await Product.find({ seller: req.user._id })
-      .sort({
-        createdAt: -1,
-      })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean();
-
-    res.json({ products, totalPages: Math.ceil(total / limit) });
+    res.json({
+      products,
+      page,
+      totalProducts: total,
+      totalPages: Math.ceil(total / limit),
+    });
   } catch (error) {
     return next(error);
   }
@@ -36,7 +85,12 @@ export const getSellerProducts = async (req, res, next) => {
 
 export const getProductById = async (req, res, next) => {
   try {
-    const product = await Product.findById(req.params.id).lean();
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return next(new ApiError(400, "Invalid product ID"));
+    }
+
+    const product = await Product.findById(id).lean();
 
     if (!product) {
       return next(new ApiError(404, "Product not found"));
@@ -87,7 +141,6 @@ export const createProduct = async (req, res, next) => {
   }
 };
 
-
 export const updateProduct = async (req, res, next) => {
   let uploadedImage = null;
 
@@ -100,7 +153,6 @@ export const updateProduct = async (req, res, next) => {
 
     const { name, description, price, category, image, sizes } = req.body;
 
-    // Find product belonging to the authenticated seller.
     const product = await Product.findOne({
       _id: id,
       seller: req.user._id,
@@ -110,7 +162,6 @@ export const updateProduct = async (req, res, next) => {
       return next(new ApiError(404, "Product not found"));
     }
 
-    // Validate that at least one field was provided.
     const hasChanges = [
       "name",
       "description",
@@ -131,7 +182,6 @@ export const updateProduct = async (req, res, next) => {
       product.sizes = normalizeSizes(sizes);
     }
 
-    // Update only the permitted fields.
     if (name !== undefined) product.name = name;
     if (description !== undefined) product.description = description;
     if (category !== undefined) product.category = category;
@@ -179,18 +229,7 @@ export const updateProduct = async (req, res, next) => {
       }
     }
 
-    // Refresh featured product cache.
-    try {
-      const featuredProducts = await Product.find({
-        isFeatured: true,
-      }).lean();
-
-      await redis.set("featured_products", JSON.stringify(featuredProducts));
-    } catch (error) {
-      logger.error(
-        `Failed to update featured products cache: ${error.message}`,
-      );
-    }
+    await updateFeaturedProductsCache();
 
     res.status(200).json({
       success: true,
@@ -211,11 +250,15 @@ export const updateProduct = async (req, res, next) => {
   }
 };
 
-
 export const deleteProduct = async (req, res, next) => {
   try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return next(new ApiError(400, "Invalid product ID"));
+    }
+
     const product = await Product.findOne({
-      _id: req.params.id,
+      _id: id,
       seller: req.user._id,
     });
 
@@ -233,13 +276,7 @@ export const deleteProduct = async (req, res, next) => {
       }
     }
 
-    try {
-      const featuredProducts = await Product.find({ isFeatured: true }).lean();
-
-      await redis.set("featured_products", JSON.stringify(featuredProducts));
-    } catch (error) {
-      logger.error(`Error updating featured products cache: ${error.message}`);
-    }
+    await updateFeaturedProductsCache();
 
     res.status(200).json({ message: "Product deleted successfully" });
   } catch (error) {
@@ -259,7 +296,7 @@ export const getRecommendedProducts = async (req, res, next) => {
           name: 1,
           image: 1,
           price: 1,
-          sizes: 1
+          sizes: 1,
         },
       },
     ]);
@@ -272,7 +309,14 @@ export const getRecommendedProducts = async (req, res, next) => {
 
 export const getSearchedProducts = async (req, res, next) => {
   try {
-    const { query = "", sort, page = 1, limit = 10 } = req.query;
+    const { query = "", sort } = req.query;
+    const { page, limit, skip } = parsePagination(
+      req.query.page,
+      req.query.limit,
+      10,
+    );
+
+    const safeQuery = escapeRegex(query.trim());
 
     const sortOption =
       sort === "price-low"
@@ -283,28 +327,32 @@ export const getSearchedProducts = async (req, res, next) => {
 
     const filter = {
       $or: [
-        { name: { $regex: query, $options: "i" } },
-        { category: { $regex: query, $options: "i" } },
+        { name: { $regex: safeQuery, $options: "i" } },
+        { category: { $regex: safeQuery, $options: "i" } },
       ],
     };
 
-    const total = await Product.countDocuments(filter);
+    const [searchResult, total] = await Promise.all([
+      Product.find(filter, {
+        _id: 1,
+        name: 1,
+        image: 1,
+        price: 1,
+        sizes: 1,
+      })
+        .sort(sortOption)
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments(filter),
+    ]);
 
-    const searchResult = await Product.find(filter, {
-      _id: 1,
-      name: 1,
-      image: 1,
-      price: 1,
-      sizes: 1
-    })
-      .sort(sortOption)
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean();
-
-    res
-      .status(200)
-      .json({ searchResult, total, totalPages: Math.ceil(total / limit) });
+    res.status(200).json({
+      searchResult,
+      page,
+      total,
+      totalPages: Math.ceil(total / limit),
+    });
   } catch (error) {
     return next(error);
   }
@@ -314,14 +362,17 @@ export const getMyOrders = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 5;
-
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(
+      req.query.page,
+      req.query.limit,
+      5,
+    );
 
     const [orders, totalOrders] = await Promise.all([
-      await Order.find({ user: userId })
-        .select("_id products totalAmount shippingAddress paymentMethod paymentStatus createdAt")
+      Order.find({ user: userId })
+        .select(
+          "_id products totalAmount shippingAddress paymentMethod paymentStatus createdAt",
+        )
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -342,27 +393,36 @@ export const getMyOrders = async (req, res, next) => {
 };
 
 export const getProductsByCategory = async (req, res, next) => {
-  const { category = "", sort, page = 1, limit = 10 } = req.query;
+  const { category = "", sort } = req.query;
+  const { page, limit, skip } = parsePagination(
+    req.query.page,
+    req.query.limit,
+    10,
+  );
 
-  let sortOption = {};
-
-  if (sort === "newest") sortOption = { createdAt: -1 };
+  let sortOption = { createdAt: -1 };
   if (sort === "price-low") sortOption = { price: 1 };
   if (sort === "price-high") sortOption = { price: -1 };
 
   try {
-    const products = await Product.find(
-      { category },
-      { _id: 1, name: 1, image: 1, price: 1, sizes: 1 },
-    )
-      .sort(sortOption)
-      .skip((page - 1) * limit)
-      .limit(Number(limit))
-      .lean();
+    const [products, total] = await Promise.all([
+      Product.find(
+        { category },
+        { _id: 1, name: 1, image: 1, price: 1, sizes: 1 },
+      )
+        .sort(sortOption)
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments({ category }),
+    ]);
 
-    const total = await Product.countDocuments({ category });
-
-    res.json({ products, total, totalPages: Math.ceil(total / limit) });
+    res.json({
+      products,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    });
   } catch (error) {
     return next(error);
   }
@@ -370,25 +430,25 @@ export const getProductsByCategory = async (req, res, next) => {
 
 export const getFeaturedProducts = async (req, res, next) => {
   try {
-    let featuredProducts = await redis.get("featured_products");
-    if (featuredProducts) {
-      return res.json(JSON.parse(featuredProducts));
+    try {
+      const cached = await redis.get("featured_products");
+      if (cached) {
+        return res.json(JSON.parse(cached));
+      }
+    } catch (error) {
+      logger.error(`Redis read error (featured_products): ${error.message}`);
     }
 
-    // if not in redis, fetch from mongodb
-    featuredProducts = await Product.find(
+    const featuredProducts = await Product.find(
       { isFeatured: true },
-      { _id: 1, name: 1, image: 1, price: 1, isFeatured: 1, category: 1, sizes: 1 },
+      FEATURED_PROJECTION,
     ).lean();
 
-    if (!featuredProducts) {
-      return next(new ApiError(404, "No featured products found"));
+    try {
+      await redis.set("featured_products", JSON.stringify(featuredProducts));
+    } catch (error) {
+      logger.error(`Redis write error (featured_products): ${error.message}`);
     }
-
-    // store in redis for future quick access
-    // .lean() is gonna return a plain javascript object instead of a mongodb document
-    // which is good for performance
-    await redis.set("featured_products", JSON.stringify(featuredProducts));
 
     res.json(featuredProducts);
   } catch (error) {
@@ -403,7 +463,7 @@ export const toggleFeaturedProduct = async (req, res, next) => {
       return next(new ApiError(400, "Invalid product ID"));
     }
 
-    const updatedProduct = await Product.findByIdAndUpdate(
+    const updatedProduct = await Product.findOneAndUpdate(
       { _id: id, seller: req.user._id },
       [{ $set: { isFeatured: { $not: "$isFeatured" } } }],
       {
@@ -423,12 +483,3 @@ export const toggleFeaturedProduct = async (req, res, next) => {
     return next(error);
   }
 };
-
-async function updateFeaturedProductsCache() {
-  try {
-    const featuredProducts = await Product.find({ isFeatured: true }).lean();
-    await redis.set("featured_products", JSON.stringify(featuredProducts));
-  } catch (error) {
-    throw error;
-  }
-}

@@ -3,7 +3,8 @@ import { toast } from "react-hot-toast";
 import axios from "../api/axios";
 
 export const CART_QUERY_KEY = ["cart"];
-export const COUPON_QUERY_KEY = ["coupon"];
+export const COUPON_QUERY_KEY = ["coupon", "available"];
+export const APPLIED_COUPON_QUERY_KEY = ["coupon", "applied"];
 
 export const useCart = ({ enabled = true } = {}) => {
   return useQuery({
@@ -68,7 +69,6 @@ export const useUpdateCartItem = () => {
 
       // 3. Optimistically update the cached cart immediately
       queryClient.setQueryData(CART_QUERY_KEY, (old = []) => {
-        console.log(old);
         if (quantity === 0) {
           return old.filter((item) => item._id !== productId);
         }
@@ -140,7 +140,8 @@ export const useClearCart = () => {
     },
     onSuccess: () => {
       queryClient.setQueryData(CART_QUERY_KEY, []);
-      queryClient.setQueryData(COUPON_QUERY_KEY, null);
+      queryClient.setQueryData(APPLIED_COUPON_QUERY_KEY, null);
+      queryClient.invalidateQueries({ queryKey: COUPON_QUERY_KEY });
     },
     onError: (error) => {
       toast.error(error?.response?.data?.message || "An error occurred");
@@ -156,6 +157,16 @@ export const useCoupon = ({ enabled = true } = {}) => {
       const { data } = await axios.get("/coupons");
       return data || null;
     },
+  });
+};
+
+export const useAppliedCoupon = () => {
+  return useQuery({
+    queryKey: APPLIED_COUPON_QUERY_KEY,
+    queryFn: () => null,
+    initialData: null,
+    staleTime: Infinity,
+    gcTime: Infinity,
   });
 };
 
@@ -177,25 +188,34 @@ export const useApplyCoupon = () => {
   });
 };
 
+export const useRemoveCoupon = () => {
+  const queryClient = useQueryClient();
+
+  return () => {
+    queryClient.setQueryData(APPLIED_COUPON_QUERY_KEY, null);
+    toast.success("Coupon removed");
+  };
+};
+
 export const useCartTotals = ({ enabled = true } = {}) => {
   const { data: cart = [] } = useCart({ enabled });
-  const { data: coupon = null } = useCoupon({ enabled });
+  const { data: appliedCoupon = null } = useAppliedCoupon();
 
   const subtotal = cart.reduce(
     (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
     0,
   );
 
-  const discountPercentage = coupon?.discountPercentage || 0;
+  const discountPercentage = appliedCoupon?.discountPercentage || 0;
   const discountAmount = (subtotal * discountPercentage) / 100;
   const total = Math.max(0, subtotal - discountAmount);
-  const isCouponApplied = Boolean(coupon);
+  const isCouponApplied = Boolean(appliedCoupon);
 
   return {
     subtotal,
     discountAmount,
     total,
     isCouponApplied,
-    coupon,
+    coupon: appliedCoupon,
   };
 };

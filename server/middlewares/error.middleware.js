@@ -6,7 +6,7 @@ const errorMiddleware = (err, req, res, next) => {
     console.error("Internal Server Error: ", err);
   }
 
-  res.status(err.statusCode).json({
+  res.status(statusCode).json({
     success: false,
     message,
   });

@@ -197,7 +197,7 @@ const OrderDetailsCard = ({ order, onViewDetails, onTrackOrder }) => {
       </div>
 
       {/* Footer Actions */}
-      <footer className="px-5 py-3.5 bg-gray-50/50 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-end gap-2.5">
+      {/* <footer className="px-5 py-3.5 bg-gray-50/50 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={() => onViewDetails?.(order)}
@@ -211,7 +211,7 @@ const OrderDetailsCard = ({ order, onViewDetails, onTrackOrder }) => {
           <Truck className="w-4 h-4" aria-hidden="true" />
           Track Order
         </button>
-      </footer>
+      </footer> */}
     </article>
   );
 };

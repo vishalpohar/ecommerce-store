@@ -4,9 +4,10 @@ import axios from "../api/axios";
 
 export const WISHLIST_QUERY_KEY = ["wishlist", "products"];
 
-export const useGetWishlist = () => {
+export const useGetWishlist = ({ enabled = true } = {}) => {
   return useQuery({
     queryKey: WISHLIST_QUERY_KEY,
+    enabled,
     queryFn: async () => {
       const { data } = await axios.get("/wishlist");
       return data;
@@ -41,7 +42,7 @@ export const useRemoveFromWishlist = () => {
       return data;
     },
     onSuccess: (data) => {
-      toast.success(data?.message || "Remove from wishlist");
+      toast.success(data?.message || "Removed from wishlist");
       queryClient.invalidateQueries({ queryKey: WISHLIST_QUERY_KEY });
     },
     onError: (error) => {
@@ -52,7 +53,11 @@ export const useRemoveFromWishlist = () => {
   });
 };
 
-export const useIsInWishlist = (productId) => {
-  const { data: wishlist = [] } = useGetWishlist();
+export const useIsInWishlist = (productId, { enabled = true } = {}) => {
+  const { data: wishlist = [] } = useGetWishlist({
+    enabled: enabled && Boolean(productId),
+  });
+  
+  if (!enabled || !productId) return false;
   return wishlist.some((item) => item._id === productId);
 };

@@ -42,9 +42,6 @@ const LoginPage = () => {
           </p>
         </header>
 
-        {/* Google Sign-In Mount Point */}
-        <div id="googleSignInDiv" className="flex justify-center" />
-
         {/* Login Card */}
         <div className="bg-white rounded-2xl shadow-xs border border-gray-200/80 p-6 sm:p-8">
           <form onSubmit={handleSubmit} className="space-y-5">

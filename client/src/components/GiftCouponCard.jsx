@@ -1,123 +1,92 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Tag } from "lucide-react";
 import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
 import {
-  COUPON_QUERY_KEY,
+  useAppliedCoupon,
   useApplyCoupon,
   useCoupon,
+  useRemoveCoupon,
 } from "../queries/cartQueries";
 import { useAuthProfile } from "../queries/userQueries";
 
 const GiftCouponCard = () => {
   const [userInputCode, setUserInputCode] = useState("");
-  const [isCouponApplied, setIsCouponApplied] = useState(false);
 
-  const queryClient = useQueryClient();
   const { data: user } = useAuthProfile();
-  const { data: coupon = null } = useCoupon({ enabled: Boolean(user) });
+  const { data: availableCoupon = null } = useCoupon({
+    enabled: Boolean(user),
+  });
+  const { data: appliedCoupon = null } = useAppliedCoupon();
   const { mutate: applyCoupon, isPending: isApplying } = useApplyCoupon();
+  const removeCoupon = useRemoveCoupon();
 
   useEffect(() => {
-    if (coupon?.code && !userInputCode) {
-      setUserInputCode(coupon.code);
+    if (availableCoupon?.code && !appliedCoupon) {
+      setUserInputCode((prev) => prev || availableCoupon.code);
     }
-  }, [coupon, userInputCode]);
+  }, [availableCoupon?.code, appliedCoupon]);
 
   const handleApplyCoupon = () => {
     const code = userInputCode.trim();
     if (!code || isApplying) return;
-
-    applyCoupon(code, {
-      onSuccess: () => {
-        setIsCouponApplied(true);
-      },
-    });
+    applyCoupon(code);
   };
 
   const handleRemoveCoupon = () => {
-    queryClient.setQueryData(COUPON_QUERY_KEY, null);
-    setIsCouponApplied(false);
-    setUserInputCode("");
-    toast.success("Coupon removed");
+    removeCoupon();
+    setUserInputCode(availableCoupon?.code || "");
   };
 
-  const activeCoupon = isCouponApplied ? coupon : null;
-
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 transform transition-all duration-500 hover:shadow-lg">
-      <div className="space-y-4">
-        {/* Input Field */}
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            {!activeCoupon && (
-              <input
-                type="text"
-                className="w-full px-4 py-2 text-gray-700 border border-gray-300 rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200"
-                placeholder="e.g. SUMMER25"
-                value={userInputCode}
-                onChange={(e) => setUserInputCode(e.target.value.toUpperCase())}
-                disabled={isApplying}
+    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-5">
+      <div className="space-y-3.5">
+        {appliedCoupon ? (
+          <div className="flex items-center justify-between gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <div className="flex items-center gap-2 min-w-0">
+              <Tag
+                className="w-4 h-4 text-emerald-600 shrink-0"
+                aria-hidden="true"
               />
-            )}
-          </div>
-
-          {/* Action Buttons */}
-          {activeCoupon ? (
-            <div className="w-full flex justify-center items-center gap-3">
-              <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-green-600" />
-                  <span className="text-sm font-medium text-green-800">
-                    {activeCoupon.code} - {activeCoupon.discountPercentage}% off
-                    applied
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="flex items-center justify-center text-md py-1 px-2 text-red-600 font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label="Remove"
-                onClick={handleRemoveCoupon}
-                disabled={isApplying}>
-                Remove
-              </button>
+              <span className="text-sm font-medium text-emerald-800 truncate">
+                {appliedCoupon.code} — {appliedCoupon.discountPercentage}% off
+              </span>
             </div>
-          ) : (
             <button
               type="button"
-              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-sm font-semibold rounded-md py-2 px-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Apply Coupon"
-              onClick={handleApplyCoupon}
-              disabled={!userInputCode.trim() || isApplying}>
-              {isApplying ? (
-                <div className="flex items-center justify-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Applying...
-                </div>
-              ) : (
-                "Apply Coupon"
-              )}
+              onClick={handleRemoveCoupon}
+              className="text-xs font-semibold text-red-600 hover:text-red-700 shrink-0">
+              Remove
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input
+              type="text"
+              aria-label="Coupon code"
+              className="flex-1 min-w-0 px-3.5 py-2 text-sm text-gray-800 bg-gray-50/70 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition"
+              placeholder="Enter coupon code"
+              value={userInputCode}
+              onChange={(e) => setUserInputCode(e.target.value.toUpperCase())}
+              disabled={isApplying}
+            />
+            <button
+              type="button"
+              onClick={handleApplyCoupon}
+              disabled={!userInputCode.trim() || isApplying}
+              className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-blue-600 text-white text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0">
+              {isApplying ? "Applying..." : "Apply"}
+            </button>
+          </div>
+        )}
 
-        {/* Available Coupon Info */}
-        {coupon && !activeCoupon && (
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <p className="text-sm text-blue-800">
-              You have a coupon available: <strong>{coupon.code}</strong> -{" "}
-              {coupon.discountPercentage}% off
+        {availableCoupon && !appliedCoupon && (
+          <div className="p-3 bg-blue-50 border border-blue-200/80 rounded-xl">
+            <p className="text-xs sm:text-sm text-blue-800">
+              Available coupon: <strong>{availableCoupon.code}</strong> (
+              {availableCoupon.discountPercentage}% off)
             </p>
           </div>
         )}
       </div>
-
-      {/* Help Text */}
-      <p className="text-xs text-gray-500 mt-4 text-center">
-        Enter your coupon code above to apply discount to your order
-      </p>
     </div>
   );
 };

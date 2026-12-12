@@ -5,7 +5,7 @@ import {
   useAddToWishlist,
   useIsInWishlist,
   useRemoveFromWishlist,
-} from "../queries/wishlishtQueries";
+} from "../queries/wishlistQueries";
 import { useAuthProfile } from "../queries/userQueries";
 import { useAddToCart } from "../queries/cartQueries";
 
@@ -23,7 +23,7 @@ const ProductCard = ({ product, inCart = false }) => {
   const { mutate: removeFromWishlist, isPending: isRemoving } =
     useRemoveFromWishlist();
 
-  const wishlisted = useIsInWishlist(product._id);
+  const wishlisted = useIsInWishlist(product._id, { enabled: Boolean(user) });
 
   const isWishlistBusy = isAdding || isRemoving;
 

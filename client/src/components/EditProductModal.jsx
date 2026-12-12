@@ -1,20 +1,41 @@
 import { useEffect, useState } from "react";
-import { X, ImagePlus, Trash2, LoaderCircle } from "lucide-react";
+import { ChevronDown, X, ImagePlus, Trash2, LoaderCircle } from "lucide-react";
+import toast from "react-hot-toast";
 import { useUpdateProduct } from "../queries/productQueries";
+import {
+  SIZE_OPTIONS_BY_CATEGORY,
+  getSizeOptionsForCategory,
+} from "../utils/sizeOptions";
+
+const CATEGORIES = Object.keys(SIZE_OPTIONS_BY_CATEGORY);
 
 const EditProductModal = ({ product, onClose }) => {
   const {mutateAsync: updateProduct, isPending: isUpdatingProduct} = useUpdateProduct();
+
+  const initialCategory = (product.category || "").toLowerCase();
+  const initialSizes =
+    Array.isArray(product.sizes) && product.sizes.length > 0
+      ? product.sizes
+      : getSizeOptionsForCategory(initialCategory);
 
   const [formData, setFormData] = useState({
     name: product.name || "",
     description: product.description || "",
     price: product.price ?? "",
-    category: product.category || "",
+    category: initialCategory,
+    sizes: initialSizes
   });
 
   const [image, setImage] = useState(undefined);
   const [preview, setPreview] = useState(product.image || "");
   const [removeImage, setRemoveImage] = useState(false);
+
+  const availableSizes = formData.category
+    ? getSizeOptionsForCategory(formData.category)
+    : ["One Size"];
+
+  const isOneSizeOnly =
+    availableSizes.length === 1 && availableSizes[0] === "One Size";
 
   useEffect(() => {
     const handleEscape = (event) => {
@@ -24,12 +45,20 @@ const EditProductModal = ({ product, onClose }) => {
     };
 
     window.addEventListener("keydown", handleEscape);
-
     return () => window.removeEventListener("keydown", handleEscape);
   }, [onClose, isUpdatingProduct]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    if (name === "category") {
+      setFormData((prev) => ({
+        ...prev,
+        category: value,
+        sizes: getSizeOptionsForCategory(value),
+      }));
+      return;
+    }
 
     setFormData((prev) => ({
       ...prev,
@@ -37,24 +66,40 @@ const EditProductModal = ({ product, onClose }) => {
     }));
   };
 
+  const toggleSize = (size) => {
+    setFormData((prev) => {
+      const exists = prev.sizes.includes(size);
+      return {
+        ...prev,
+        sizes: exists
+          ? prev.sizes.filter((s) => s !== size)
+          : [...prev.sizes, size],
+      };
+    });
+  };
+
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
-
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
+      toast.error("Please upload a valid image file");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image size should be less than 5MB");
       e.target.value = "";
       return;
     }
 
     const reader = new FileReader();
-
     reader.onloadend = () => {
       setImage(reader.result);
       setPreview(reader.result);
       setRemoveImage(false);
     };
-
     reader.readAsDataURL(file);
   };
 
@@ -67,9 +112,17 @@ const EditProductModal = ({ product, onClose }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (formData.sizes.length === 0) {
+      toast.error("Please select at least one available size");
+      return;
+    }
+
     const payload = {
-      ...formData,
+      name: formData.name,
+      description: formData.description,
+      category: formData.category,
       price: Number(formData.price),
+      sizes: formData.sizes,
     };
 
     if (image !== undefined) {
@@ -78,12 +131,24 @@ const EditProductModal = ({ product, onClose }) => {
       payload.image = null;
     }
 
-    const updatedProduct = await updateProduct({productId: product._id, productData: payload});
+    try {
+      const updatedProduct = await updateProduct({
+        productId: product._id,
+        productData: payload,
+      });
 
-    if (updatedProduct) {
-      onClose();
+      if (updatedProduct) {
+        onClose();
+      }
+    } catch (error) {
+      console.error("Failed to update product:", error);
     }
   };
+
+  const categoryOptions =
+    formData.category && !CATEGORIES.includes(formData.category)
+      ? [formData.category, ...CATEGORIES]
+      : CATEGORIES;
 
   return (
     <div
@@ -184,17 +249,73 @@ const EditProductModal = ({ product, onClose }) => {
                 Category
               </label>
 
-              <input
-                id="edit-category"
-                name="category"
-                type="text"
-                value={formData.category}
-                onChange={handleChange}
-                required
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
+              <div className="relative">
+                <select
+                  id="edit-category"
+                  name="category"
+                  value={formData.category}
+                  onChange={handleChange}
+                  required
+                  className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-3 pr-10 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer">
+                  <option value="">Select a category</option>
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+              </div>
             </div>
           </div>
+
+          {/* Available Sizes */}
+          {formData.category && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="block text-sm font-medium text-gray-700">
+                  Available Sizes
+                </span>
+                {!isOneSizeOnly && (
+                  <span className="text-xs text-gray-500">
+                    {formData.sizes.length} selected
+                  </span>
+                )}
+              </div>
+
+              {isOneSizeOnly ? (
+                <span className="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                  One Size
+                </span>
+              ) : (
+                <div
+                  role="group"
+                  aria-label="Edit available sizes"
+                  className="flex flex-wrap gap-2">
+                  {availableSizes.map((size) => {
+                    const isSelected = formData.sizes.includes(size);
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => toggleSize(size)}
+                        aria-pressed={isSelected}
+                        className={`min-w-12 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-150 ${
+                          isSelected
+                            ? "bg-gray-900 text-white border-gray-900 shadow-2xs"
+                            : "bg-gray-50/70 text-gray-700 border-gray-200 hover:border-gray-400 hover:bg-white"
+                        }`}>
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Product Image */}
           <div>
@@ -242,7 +363,7 @@ const EditProductModal = ({ product, onClose }) => {
                 />
 
                 <p className="mt-2 text-xs text-gray-500">
-                  Select an image to replace the current one.
+                  PNG, JPG, WebP up to 5MB.
                 </p>
               </div>
             </div>
@@ -260,7 +381,7 @@ const EditProductModal = ({ product, onClose }) => {
 
             <button
               type="submit"
-              disabled={isUpdatingProduct}
+              disabled={isUpdatingProduct || formData.sizes.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
               {isUpdatingProduct ? (
                 <>

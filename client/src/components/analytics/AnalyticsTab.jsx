@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { IndianRupee, Package, ShoppingCart } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -25,44 +26,33 @@ const TIME_RANGES = [
 ];
 
 const AnalyticsTab = () => {
-  const [analyticsData, setAnalyticsData] = useState({
+  const [timeRange, setTimeRange] = useState("7d");
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["analytics", timeRange],
+    queryFn: async () => {
+      const { data: response } = await axios.get(
+        `/analytics?range=${timeRange}`,
+      );
+      return {
+        analyticsData: response.analyticsData,
+        dailySalesData: response.dailySalesData.map((item) => ({
+          ...item,
+          date: formatDate(item.date),
+        })),
+      };
+    },
+    placeholderData: (prev) => prev,
+  });
+
+  const analyticsData = data?.analyticsData ?? {
     products: 0,
     totalSales: 0,
     totalRevenue: 0,
-  });
-  const [dailySalesData, setDailySalesData] = useState([]);
-  const [timeRange, setTimeRange] = useState("7d");
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    const fetchAnalyticsData = async () => {
-      setIsLoading(true);
-      try {
-        const response = await axios.get(`/analytics?range=${timeRange}`);
-        if (isCancelled) return;
-
-        setAnalyticsData(response.data.analyticsData);
-        const formattedData = response.data.dailySalesData.map((item) => ({
-          ...item,
-          date: formatDate(item.date),
-        }));
-        setDailySalesData(formattedData);
-      } catch (error) {
-        if (!isCancelled) {
-          console.error("Error fetching analytics data:", error);
-        }
-      } finally {
-        if (!isCancelled) setIsLoading(false);
-      }
-    };
-
-    fetchAnalyticsData();
-    return () => {
-      isCancelled = true;
-    };
-  }, [timeRange]);
+    salesChange: null,
+    revenueChange: null,
+  };
+  const dailySalesData = data?.dailySalesData ?? [];
 
   const analyticsCardData = [
     {
@@ -74,17 +64,17 @@ const AnalyticsTab = () => {
     },
     {
       id: "TOTAL_SALES",
-      title: "Total Sales",
+      title: `Sales (${timeRange})`,
       value: (analyticsData.totalSales || 0).toLocaleString("en-IN"),
-      change: "+18.3%",
+      change: analyticsData.salesChange,
       icon: ShoppingCart,
       color: "amber",
     },
     {
       id: "TOTAL_REVENUE",
-      title: "Total Revenue",
+      title: `Revenue (${timeRange})`,
       value: `₹${(analyticsData.totalRevenue || 0).toLocaleString("en-IN")}`,
-      change: "+22.7%",
+      change: analyticsData.revenueChange,
       icon: IndianRupee,
       color: "emerald",
     },
@@ -130,18 +120,22 @@ const AnalyticsTab = () => {
 
       {isLoading ? (
         <ThreeDotsLoader height="45" />
+      ) : isError ? (
+        <p className="text-center text-sm text-red-600 py-10">
+          Unable to load analytics data right now. Please try again.
+        </p>
       ) : (
         <>
           {/* KPI Stats Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
-            {analyticsCardData.map((data) => (
+            {analyticsCardData.map((card) => (
               <AnalyticsCard
-                key={data.id}
-                title={data.title}
-                value={data.value}
-                change={data.change}
-                icon={data.icon}
-                color={data.color}
+                key={card.id}
+                title={card.title}
+                value={card.value}
+                change={card.change}
+                icon={card.icon}
+                color={card.color}
               />
             ))}
           </div>

@@ -14,6 +14,7 @@ import analyticsRoutes from "./routes/analytics.route.js";
 import addressRoutes from "./routes/address.route.js";
 import aiRoutes from "./routes/ai.route.js";
 
+import { stripeWebhook } from "./controllers/payment.controller.js";
 import { connectDB } from "./lib/db.js";
 import { connectRedis } from "./lib/redis.js";
 import errorMiddleware from "./middlewares/error.middleware.js";
@@ -22,6 +23,16 @@ import logger from "./utils/logger.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Must be set before express-rate-limit so req.ip resolves client IPs behind Render's proxy
+app.set("trust proxy", 1);
+
+// Mount Stripe webhook BEFORE express.json() and globalLimiter so raw body stays intact
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhook,
+);
 
 app.use(
   cors({

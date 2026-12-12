@@ -7,6 +7,7 @@ import {
   setCookies,
 } from "../utils/auth.utils.js";
 import ApiError from "../utils/ApiError.js";
+import logger from "../utils/logger.js";
 
 const isProd = process.env.NODE_ENV === "production";
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -16,7 +17,8 @@ const STRONG_PASSWORD_PATTERN =
 export const signup = async (req, res, next) => {
   const { name, email, password, role } = req.body;
   try {
-    if (!email || !EMAIL_PATTERN.test(email)) {
+    const normalizedEmail = email?.trim().toLowerCase();
+    if (!normalizedEmail || !EMAIL_PATTERN.test(normalizedEmail)) {
       return next(
         new ApiError(
           400,
@@ -25,13 +27,11 @@ export const signup = async (req, res, next) => {
       );
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-
     const userExists = await User.findOne({ email: normalizedEmail });
 
     if (userExists) return next(new ApiError(400, "User already exists"));
 
-    if (!STRONG_PASSWORD_PATTERN.test(password)) {
+    if (!password || !STRONG_PASSWORD_PATTERN.test(password)) {
       return next(
         new ApiError(
           400,
@@ -40,9 +40,13 @@ export const signup = async (req, res, next) => {
       );
     }
 
-    const user = await User.create({ name, email, password, role });
+    const user = await User.create({
+      name: name?.trim(),
+      email: normalizedEmail,
+      password,
+      role,
+    });
 
-    //authenticate
     const { accessToken, refreshToken } = generateTokens(user._id);
     await storeRefreshToken(user._id, refreshToken);
 
@@ -65,7 +69,13 @@ export const signup = async (req, res, next) => {
 export const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
+    const normalizedEmail = email?.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
+      return next(new ApiError(400, "Email and password are required"));
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
 
     if (user && (await user.comparePassword(password))) {
       const { accessToken, refreshToken } = generateTokens(user._id);
@@ -91,11 +101,15 @@ export const logout = async (req, res, next) => {
   try {
     const refreshToken = req.cookies.refreshToken;
     if (refreshToken) {
-      const decoded = jwt.verify(
-        refreshToken,
-        process.env.REFRESH_TOKEN_SECRET,
-      );
-      await redis.del(`refresh_token:${decoded.userId}`);
+      try {
+        const decoded = jwt.verify(
+          refreshToken,
+          process.env.REFRESH_TOKEN_SECRET,
+        );
+        await redis.del(`refresh_token:${decoded.userId}`);
+      } catch (err) {
+        logger.warn(`Logout refresh token cleanup skipped: ${err.message}`);
+      }
     }
 
     const cookieOptions = {
@@ -127,13 +141,17 @@ export const refreshToken = async (req, res, next) => {
     try {
       decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
     } catch {
-      return res.status(401).json({success: false, message: "Invalid refresh token"});
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid refresh token" });
     }
 
     const storedToken = await redis.get(`refresh_token:${decoded.userId}`);
 
     if (storedToken !== refreshToken) {
-      return res.status(401).json({ success: false, message: "Invalid refresh token provided" });
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid refresh token provided" });
     }
 
     const accessToken = jwt.sign(
@@ -141,8 +159,6 @@ export const refreshToken = async (req, res, next) => {
       process.env.ACCESS_TOKEN_SECRET,
       { expiresIn: "15m" },
     );
-
-    const isProd = process.env.NODE_ENV === "production";
 
     res.cookie("accessToken", accessToken, {
       httpOnly: true,

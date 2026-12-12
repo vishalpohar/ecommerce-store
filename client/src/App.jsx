@@ -127,9 +127,11 @@ function App() {
           <Route
             path="/checkout"
             element={
-              <Suspense fallback={<PageLoader />}>
-                <CheckoutPage />
-              </Suspense>
+              <ProtectedRoute>
+                <Suspense fallback={<PageLoader />}>
+                  <CheckoutPage />
+                </Suspense>
+              </ProtectedRoute>
             }
           />
           <Route
@@ -145,17 +147,21 @@ function App() {
           <Route
             path="/purchase-success"
             element={
-              <Suspense fallback={<PageLoader />}>
-                <PurchaseSuccessPage />
-              </Suspense>
+              <ProtectedRoute>
+                <Suspense fallback={<PageLoader />}>
+                  <PurchaseSuccessPage />
+                </Suspense>
+              </ProtectedRoute>
             }
           />
           <Route
             path="/purchase-cancel"
             element={
-              <Suspense fallback={<PageLoader />}>
-                <PurchaseCancelPage />
-              </Suspense>
+              <ProtectedRoute>
+                <Suspense fallback={<PageLoader />}>
+                  <PurchaseCancelPage />
+                </Suspense>
+              </ProtectedRoute>
             }
           />
 

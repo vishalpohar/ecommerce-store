@@ -1,4 +1,4 @@
-import { TrendingUp } from "lucide-react";
+import { TrendingDown, TrendingUp } from "lucide-react";
 
 const COLOR_STYLES = {
   blue: "bg-blue-50 text-blue-600 ring-blue-600/15",
@@ -14,6 +14,8 @@ const AnalyticsCard = ({
   icon: Icon,
   color = "blue",
 }) => {
+  const isNegative = typeof change === "string" && change.startsWith("-");
+
   return (
     <article className="bg-white rounded-2xl border border-gray-200/80 shadow-xs hover:shadow-sm transition-shadow duration-200 p-5">
       <div className="flex items-center justify-between gap-3 mb-4">
@@ -25,8 +27,17 @@ const AnalyticsCard = ({
         </div>
 
         {change && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-            <TrendingUp className="w-3 h-3" aria-hidden="true" />
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ring-1 ring-inset ${
+              isNegative
+                ? "bg-red-50 text-red-700 ring-red-600/20"
+                : "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+            }`}>
+            {isNegative ? (
+              <TrendingDown className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <TrendingUp className="w-3 h-3" aria-hidden="true" />
+            )}
             {change}
           </span>
         )}

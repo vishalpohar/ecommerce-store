@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import axios from "../api/axios";
 
@@ -45,22 +50,25 @@ export const useProductById = (productId) => {
   });
 };
 
-export const useInfiniteCategoryProducts = (category, sortBy = "newest", limit = 10) => {
+export const useInfiniteCategoryProducts = (
+  category,
+  sortBy = "newest",
+  limit = 10,
+) => {
   return useInfiniteQuery({
     queryKey: ["products", "category", "infinite", { category, sortBy, limit }],
     enabled: Boolean(category),
     initialPageParam: 1,
-    queryFn: async ({pageParam = 1}) => {
+    queryFn: async ({ pageParam = 1 }) => {
       const { data } = await axios.get(
         `/products/category?category=${category}&sort=${sortBy}&page=${pageParam}&limit=${limit}`,
       );
       return data;
     },
-    getNextPageParam: (lastPage) => {
-        const currentPage = lastPage?.currentPage ?? lastPage?.page ?? 1;
-        const totalPages = lastPage?.totalPages ?? 1;
-        return currentPage < totalPages ? currentPage + 1 : undefined
-    }
+    getNextPageParam: (lastPage, allPages) =>
+      allPages.length < (lastPage?.totalPages ?? 1)
+        ? allPages.length + 1
+        : undefined,
   });
 };
 
@@ -68,11 +76,11 @@ export const useUpdateProduct = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({productId, productData}) => {
+    mutationFn: async ({ productId, productData }) => {
       const { data } = await axios.patch(`/products/${productId}`, productData);
       return data;
     },
-    onSuccess: (_data, {productId}) => {
+    onSuccess: (_data, { productId }) => {
       toast.success("Product data updated successfully");
       queryClient.invalidateQueries({ queryKey: ["products", "seller"] });
       queryClient.invalidateQueries({ queryKey: ["products", "featured"] });
@@ -96,7 +104,7 @@ export const useDeleteProduct = () => {
       const { data } = await axios.delete(`/products/${productId}`);
       return data;
     },
-    onSuccess: (_data, {productId}) => {
+    onSuccess: (_data, productId) => {
       toast.success("Product deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["products", "seller"] });
       queryClient.invalidateQueries({ queryKey: ["products", "featured"] });

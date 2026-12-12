@@ -26,7 +26,7 @@ export const getCartProducts = async (req, res, next) => {
       return {
         ...product.toJSON(),
         quantity: item.quantity,
-        size: item.size || "One Size",
+        size: validSize,
       };
     });
 

@@ -22,7 +22,7 @@ import {
   useAddToWishlist,
   useIsInWishlist,
   useRemoveFromWishlist,
-} from "../queries/wishlishtQueries";
+} from "../queries/wishlistQueries";
 import { useAuthProfile } from "../queries/userQueries";
 import { useAddToCart, useCart, useIsInCart, useUpdateCartItem } from "../queries/cartQueries";
 

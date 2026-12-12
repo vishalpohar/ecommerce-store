@@ -5,7 +5,7 @@ import ProductCard from "../../components/ProductCard";
 import SkeletonLoader from "../../components/SkeletonLoader";
 import EmptyWishlistPage from "./EmptyWishlistPage";
 import { useCart } from "../../queries/cartQueries";
-import { useGetWishlist } from "../../queries/wishlishtQueries";
+import { useGetWishlist } from "../../queries/wishlistQueries";
 import { useAuthProfile } from "../../queries/userQueries";
 import { useMemo } from "react";
 
@@ -15,7 +15,7 @@ const WishlistPage = () => {
 
   const { data: user } = useAuthProfile();
   const { data: cart = [] } = useCart({ enabled: Boolean(user) });
-  
+
   const cartProductIds = useMemo(
     () => new Set(cart.map((item) => item._id)),
     [cart],
