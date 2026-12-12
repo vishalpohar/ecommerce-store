@@ -1,6 +1,13 @@
 import axios from "../api/axios";
 import { AUTH_PROFILE_QUERY_KEY } from "../queries/userQueries";
 
+const SKIP_REFRESH_ENDPOINTS = [
+  "/auth/login",
+  "/auth/signup",
+  "/auth/logout",
+  "/auth/refresh-token",
+];
+
 let refreshPromise = null;
 
 export const refreshAuthToken = async (queryClient) => {
@@ -31,10 +38,11 @@ export const setupAuthInterceptors = (api, queryClient) => {
       }
 
       const status = error.response?.status;
+      const shouldSkipRefresh = SKIP_REFRESH_ENDPOINTS.some((endpoint) =>
+        originalRequest.url?.includes(endpoint),
+      );
 
-      const isAuthEndpoint = originalRequest.url?.includes("/auth/");
-
-      if (status !== 401 || originalRequest._retry || isAuthEndpoint) {
+      if (status !== 401 || originalRequest._retry || shouldSkipRefresh) {
         return Promise.reject(error);
       }
 
